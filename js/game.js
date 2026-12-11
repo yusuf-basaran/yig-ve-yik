@@ -23,7 +23,24 @@
 
     var params = new URLSearchParams(global.location.search || '');
     var isObsMode = params.get('obs') === '1';
-    var urlChannel = YigYik.Chat.sanitizeChannel(params.get('channel') || '');
+    var urlPlatform = params.get('platform') ? YigYik.Chat.sanitizePlatform(params.get('platform')) : '';
+    var urlTwitch = params.get('twitch') || '';
+    var urlKick = params.get('kick') || '';
+    var urlTiktok = params.get('tiktok') || '';
+    var rawUrlChannel = params.get('channel') || '';
+    if (!urlPlatform) {
+      if (urlKick) urlPlatform = 'kick';
+      else if (urlTiktok) urlPlatform = 'tiktok';
+      else if (urlTwitch) urlPlatform = 'twitch';
+    }
+    var storedPlatform = YigYik.Chat.sanitizePlatform(Storage.get('platform', 'twitch'));
+    var resolvedPlatform = urlPlatform || storedPlatform;
+    var inheritStored = !urlPlatform || urlPlatform === storedPlatform;
+    var urlChannel = YigYik.Chat.sanitizeChannel(
+      urlKick || urlTiktok || urlTwitch || rawUrlChannel,
+      resolvedPlatform
+    );
+    var urlBridge = YigYik.Chat.sanitizeBridgeUrl(params.get('bridge') || '');
     var urlSeed = (params.get('seed') || '').trim();
 
     var isTouchDevice =
@@ -37,7 +54,13 @@
       lowFx: Storage.get('lowFx', '0') === '1',
       showHitboxes: false,
       touchMode: Storage.get('touchMode', 'auto'),
-      channel: urlChannel || Storage.get('channel', '')
+      platform: resolvedPlatform,
+      channel:
+        urlChannel ||
+        (inheritStored ? YigYik.Chat.sanitizeChannel(Storage.get('channel', ''), resolvedPlatform) : ''),
+      bridgeUrl:
+        urlBridge ||
+        (inheritStored ? YigYik.Chat.sanitizeBridgeUrl(Storage.get('bridgeUrl', '')) : '')
     };
 
     var gameState = 'menu'; // 'menu' | 'playing' | 'paused' | 'roundWin' | 'gameOver'
@@ -145,7 +168,7 @@
         });
       }
       var picked = activeRng.pick(pool) || list[0];
-      return { item: picked, viewerName: '', isHeavySabotage: false };
+      return { item: picked, viewerName: '', viewerPlatform: '', isHeavySabotage: false };
     }
 
     function pullNextQueueEntry() {
@@ -350,13 +373,25 @@
       physics.reset(false);
       ui.updateLives(lives, CONFIG.gameplay.maxLives);
 
-      if (mode === 'chat' && opts.channel) {
-        var clean = YigYik.Chat.sanitizeChannel(opts.channel);
-        if (clean) {
+      if (mode === 'chat' && (opts.channel || opts.bridgeUrl)) {
+        var plat = YigYik.Chat.sanitizePlatform(opts.platform || settings.platform);
+        var rawTarget = String(opts.channel || '').trim();
+        var directWs = YigYik.Chat.sanitizeBridgeUrl(rawTarget);
+        var clean = directWs ? '' : YigYik.Chat.sanitizeChannel(rawTarget, plat);
+        var explicitBridge =
+          opts.bridgeUrl !== undefined ? opts.bridgeUrl : settings.bridgeUrl;
+        var bridge = YigYik.Chat.sanitizeBridgeUrl(explicitBridge) || directWs;
+        if (clean || ((plat === 'kick' || plat === 'tiktok') && bridge)) {
+          settings.platform = plat;
           settings.channel = clean;
+          settings.bridgeUrl = bridge;
+          Storage.set('platform', plat);
           Storage.set('channel', clean);
-          chat.connect(clean, activeRng);
-          ui.showToast('#' + clean + ' sohbetine bağlanılıyor...', 'info');
+          Storage.set('bridgeUrl', bridge);
+          ui.setSelectedPlatform(plat);
+          chat.connect({ platform: plat, channel: clean, bridgeUrl: bridge }, activeRng);
+          var platName = plat === 'kick' ? 'Kick' : plat === 'tiktok' ? 'TikTok' : 'Twitch';
+          ui.showToast(platName + ' (' + (clean || 'Köprü') + ') sohbetine bağlanılıyor...', 'info');
         }
       } else if (mode !== 'chat' && chat.isActive()) {
         chat.disconnect();
@@ -431,6 +466,7 @@
       var slipperyRound = round >= 3 && Math.sin(totalElapsed * 0.25) > 0.65;
       physics.spawnItem(currentQueueEntry.item, dropperX, CONFIG.physics.dropY, dropperAngle, {
         viewerName: currentQueueEntry.viewerName,
+        viewerPlatform: currentQueueEntry.viewerPlatform || '',
         isHeavySabotage: currentQueueEntry.isHeavySabotage,
         slippery: slipperyRound
       });
@@ -481,6 +517,7 @@
           offsetX: entry.spriteOffsetX,
           offsetY: entry.spriteOffsetY,
           viewerName: entry.viewerName,
+          viewerPlatform: entry.viewerPlatform || '',
           mood: computeEntryMood(entry)
         });
       }
@@ -719,6 +756,7 @@
           Art.drawItemSprite(ctx, ri.item, ri.x, ri.y, ri.angle, ri.mood, eyeLookOpts, ri.offsetX, ri.offsetY);
           if (ri.viewerName) {
             Art.drawViewerTag(ctx, ri.x, ri.y - ri.item.height * 0.48, ri.viewerName, {
+              platform: ri.viewerPlatform || settings.platform,
               streamerMode: settings.streamerMode,
               lowFx: settings.lowFx
             });
@@ -743,6 +781,7 @@
           );
           if (entry.viewerName) {
             Art.drawViewerTag(ctx, b.position.x, b.position.y - entry.item.height * 0.48, entry.viewerName, {
+              platform: entry.viewerPlatform || settings.platform,
               streamerMode: settings.streamerMode,
               lowFx: settings.lowFx
             });
@@ -789,7 +828,11 @@
             dropperX,
             CONFIG.physics.dropY - cur.height * 0.48,
             currentQueueEntry.viewerName,
-            { streamerMode: settings.streamerMode, lowFx: settings.lowFx }
+            {
+              platform: currentQueueEntry.viewerPlatform || settings.platform,
+              streamerMode: settings.streamerMode,
+              lowFx: settings.lowFx
+            }
           );
         }
       }
@@ -1009,8 +1052,8 @@
       setupPhysics();
 
       chat = YigYik.Chat.createChatClient({
-        onStatusChange: function (status, detail) {
-          ui.updateChatStatus(status, detail);
+        onStatusChange: function (status, detail, platform) {
+          ui.updateChatStatus(status, detail, platform || settings.platform);
         },
         onVoteUpdate: function (poll) {
           ui.updateVotePanel(playMode === 'chat' || chat.isActive(), poll);
@@ -1018,9 +1061,11 @@
         onVoteComplete: function (result) {
           if (!result || !result.item) return;
           Audio.playVoteWin();
+          var plat = result.platform || settings.platform;
           chatQueue.push({
             item: result.item,
             viewerName: result.viewerName || '',
+            viewerPlatform: plat,
             isHeavySabotage: false
           });
           if (chatQueue.length > 3) {
@@ -1030,15 +1075,18 @@
             ui.showToast('Sohbet seçti: ' + result.item.name + ' (' + result.viewerName + ')', 'info');
           }
         },
-        onSabotage: function (cmd, username) {
+        onSabotage: function (cmd, username, meta) {
+          var m = meta || {};
+          var plat = m.platform || settings.platform;
+          var giftNote = m.giftName ? m.giftName + ' hediyesiyle ' : '';
           Audio.playSabotage(cmd);
           if (cmd === 'ruzgar') {
             sabotageWindForce = (Math.random() < 0.5 ? -1 : 1) * 3.1;
             sabotageWindTimer = 6.0;
-            ui.showToast(username + ' !ruzgar attı!', 'danger');
+            ui.showToast(username + ' ' + giftNote + '!ruzgar attı!', 'danger');
           } else if (cmd === 'deprem') {
             sabotageQuakeTimer = 4.5;
-            ui.showToast(username + ' !deprem attı!', 'danger');
+            ui.showToast(username + ' ' + giftNote + '!deprem attı!', 'danger');
           } else if (cmd === 'agir') {
             var heavyPool = ['piano', 'anchor', 'fridge', 'brick'];
             var pickId = heavyPool[Math.floor(Math.random() * heavyPool.length)];
@@ -1047,9 +1095,10 @@
               heavySabotageQueue.push({
                 item: heavyItem,
                 viewerName: username,
+                viewerPlatform: plat,
                 isHeavySabotage: true
               });
-              ui.showToast(username + ' !agir eşya yolladı!', 'danger');
+              ui.showToast(username + ' ' + giftNote + '!agir eşya yolladı!', 'danger');
             }
           }
         }
@@ -1062,13 +1111,26 @@
         onStartDaily: function () {
           startSession('daily', { seed: todaySeed });
         },
-        onStartChat: function (ch) {
-          var clean = YigYik.Chat.sanitizeChannel(ch);
-          if (!clean) {
-            ui.showToast('Lütfen geçerli bir Twitch kanal adı yazın', 'danger');
+        onStartChat: function (payload) {
+          var isObj = payload && typeof payload === 'object';
+          var plat = YigYik.Chat.sanitizePlatform(isObj ? payload.platform : settings.platform);
+          var rawCh = isObj ? payload.channel : payload;
+          var directWs = YigYik.Chat.sanitizeBridgeUrl(rawCh);
+          var clean = directWs ? '' : YigYik.Chat.sanitizeChannel(rawCh, plat);
+          var bridge =
+            YigYik.Chat.sanitizeBridgeUrl(isObj ? payload.bridgeUrl : settings.bridgeUrl) ||
+            directWs;
+          if (!clean && !((plat === 'kick' || plat === 'tiktok') && bridge)) {
+            var msg =
+              plat === 'kick'
+                ? 'Lütfen geçerli bir Kick kanal adı veya Chatroom ID yazın'
+                : plat === 'tiktok'
+                  ? 'Lütfen TikTok kullanıcı adı veya köprü WS adresi yazın'
+                  : 'Lütfen geçerli bir Twitch kanal adı yazın';
+            ui.showToast(msg, 'danger');
             return;
           }
-          startSession('chat', { channel: clean });
+          startSession('chat', { platform: plat, channel: clean, bridgeUrl: bridge });
         },
         onToggleSound: function () {
           settings.sound = Audio.toggle();
@@ -1100,7 +1162,12 @@
           }
         },
         onRestart: function () {
-          startSession(playMode, { channel: settings.channel, seed: activeSeed });
+          startSession(playMode, {
+            platform: settings.platform,
+            channel: settings.channel,
+            bridgeUrl: settings.bridgeUrl,
+            seed: activeSeed
+          });
         },
         onGoMenu: function () {
           gameState = 'menu';
@@ -1140,15 +1207,41 @@
           } else if (key === 'touchMode') {
             Storage.set('touchMode', val);
             updateTouchVisibility();
+          } else if (key === 'platform') {
+            var platVal = YigYik.Chat.sanitizePlatform(val);
+            settings.platform = platVal;
+            Storage.set('platform', platVal);
+          } else if (key === 'bridgeUrl') {
+            var bridgeVal = YigYik.Chat.sanitizeBridgeUrl(val);
+            settings.bridgeUrl = bridgeVal;
+            Storage.set('bridgeUrl', bridgeVal);
           }
         },
-        onConnectChat: function (ch) {
-          var clean = YigYik.Chat.sanitizeChannel(ch);
-          if (!clean) return;
+        onConnectChat: function (payload) {
+          var isObj = payload && typeof payload === 'object';
+          var plat = YigYik.Chat.sanitizePlatform(isObj ? payload.platform : settings.platform);
+          var rawCh = isObj ? payload.channel : payload;
+          var directWs = YigYik.Chat.sanitizeBridgeUrl(rawCh);
+          var clean = directWs ? '' : YigYik.Chat.sanitizeChannel(rawCh, plat);
+          var bridge =
+            YigYik.Chat.sanitizeBridgeUrl(isObj ? payload.bridgeUrl : settings.bridgeUrl) ||
+            directWs;
+          if (!clean && !((plat === 'kick' || plat === 'tiktok') && bridge)) {
+            ui.showToast('Lütfen geçerli bir kanal adı veya köprü girin', 'danger');
+            return;
+          }
+          settings.platform = plat;
           settings.channel = clean;
+          settings.bridgeUrl = bridge;
+          Storage.set('platform', plat);
           Storage.set('channel', clean);
+          Storage.set('bridgeUrl', bridge);
+          ui.setSelectedPlatform(plat);
           playMode = 'chat';
-          chat.connect(clean, activeRng || RNG.create(todaySeed));
+          chat.connect(
+            { platform: plat, channel: clean, bridgeUrl: bridge },
+            activeRng || RNG.create(todaySeed)
+          );
           syncHudDisplay();
         },
         onDisconnectChat: function () {
@@ -1171,7 +1264,7 @@
       bindInputs();
       resizeViewport();
 
-      // Load all 43 SVG data URIs while showing progress bar
+      // Load all 46 SVG data URIs while showing progress bar
       var progressPoll = global.setInterval(function () {
         ui.setLoadingProgress(Art.getLoadedCount(), Art.getTotalCount());
       }, 40);
@@ -1182,16 +1275,26 @@
           ui.setLoadingProgress(Art.getTotalCount(), Art.getTotalCount());
           ui.populateIcons();
           ui.updateSoundIcon(settings.sound);
-          ui.updateChatStatus('idle', '');
+          ui.updateChatStatus('idle', '', settings.platform);
           ui.updateMenuStats(bestScore, dailyBest, todaySeed);
           ui.syncSettingsControls(settings);
           ui.hideLoading();
 
-          // URL-driven auto start (?obs=1, ?channel=..., ?seed=...)
-          if (urlChannel && urlSeed) {
-            startSession('chat', { channel: urlChannel, seed: urlSeed });
-          } else if (urlChannel) {
-            startSession('chat', { channel: urlChannel });
+          // URL-driven auto start (?obs=1, ?platform=..., ?channel=..., ?kick=..., ?tiktok=..., ?bridge=..., ?seed=...)
+          var hasAutoChat = !!(urlChannel || (resolvedPlatform !== 'twitch' && urlBridge));
+          if (hasAutoChat && urlSeed) {
+            startSession('chat', {
+              platform: resolvedPlatform,
+              channel: urlChannel,
+              bridgeUrl: settings.bridgeUrl,
+              seed: urlSeed
+            });
+          } else if (hasAutoChat) {
+            startSession('chat', {
+              platform: resolvedPlatform,
+              channel: urlChannel,
+              bridgeUrl: settings.bridgeUrl
+            });
           } else if (urlSeed) {
             startSession('seeded', { seed: urlSeed });
           } else if (isObsMode) {
@@ -1214,6 +1317,7 @@
         return {
           gameState: gameState,
           playMode: playMode,
+          platform: settings.platform,
           round: round,
           score: score,
           lives: lives,

@@ -321,7 +321,10 @@
           { key: 'icon_sound_on', label: 'Ses Açık' },
           { key: 'icon_sound_off', label: 'Ses Kapalı' },
           { key: 'icon_settings', label: 'Ayar Dişlisi' },
-          { key: 'icon_star', label: 'Yıldız' }
+          { key: 'icon_star', label: 'Yıldız' },
+          { key: 'icon_platform_twitch', label: 'Twitch İkonu' },
+          { key: 'icon_platform_kick', label: 'Kick İkonu' },
+          { key: 'icon_platform_tiktok', label: 'TikTok İkonu' }
         ];
         var grid = document.getElementById('icons-grid');
         iconDefs.forEach(function (def) {
@@ -623,13 +626,13 @@
         var simitItem = YigYik.ITEM_MAP.simit;
 
         Art.drawItemSprite(tCtx, brickItem, 92, 160, 0, 'normal', { time: t, lookX: state.lookX, lookY: state.lookY });
-        Art.drawViewerTag(tCtx, 92, 128, '@MertCan_TV', { streamerMode: false });
+        Art.drawViewerTag(tCtx, 92, 128, '@TwitchOyuncu', { streamerMode: false, platform: 'twitch' });
 
-        Art.drawItemSprite(tCtx, duckItem, 232, 152, Math.sin(t * 2) * 0.04, 'happy', { time: t });
-        Art.drawViewerTag(tCtx, 232, 108, '@KuleAvcisi', { streamerMode: false });
+        Art.drawItemSprite(tCtx, duckItem, 238, 152, Math.sin(t * 2) * 0.04, 'happy', { time: t });
+        Art.drawViewerTag(tCtx, 238, 108, '@KickKuleci', { streamerMode: false, platform: 'kick' });
 
-        Art.drawItemSprite(tCtx, simitItem, 392, 150, 0, 'normal', { time: t, lookX: state.lookX, lookY: state.lookY });
-        Art.drawViewerTag(tCtx, 392, 104, '@PixelKedi (Yayıncı)', { streamerMode: true });
+        Art.drawItemSprite(tCtx, simitItem, 398, 150, 0, 'normal', { time: t, lookX: state.lookX, lookY: state.lookY });
+        Art.drawViewerTag(tCtx, 398, 104, '@TikTokYayin', { streamerMode: true, platform: 'tiktok' });
 
         // 6. Render FX Particles & "ÇÖKTÜ!" Canvas
         var fxCanvas = document.getElementById('fx-canvas');

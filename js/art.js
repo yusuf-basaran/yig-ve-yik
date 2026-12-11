@@ -655,6 +655,42 @@
       '</g>'
     ),
 
+    icon_platform_twitch: svgWrap(
+      48,
+      48,
+      '<g stroke="#1B1B2F" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">' +
+        '<path d="M 9,7 L 41,7 L 41,29 L 31,29 L 22,38 L 22,29 L 13,29 L 9,25 Z" fill="#540D6E" />' +
+        '<rect x="14" y="12" width="21" height="13" rx="2" fill="#FFF8E7" stroke-width="2.5" />' +
+        '<line x1="21" y1="15" x2="21" y2="21" stroke="#1B1B2F" stroke-width="3" />' +
+        '<line x1="28" y1="15" x2="28" y2="21" stroke="#1B1B2F" stroke-width="3" />' +
+      '</g>'
+    ),
+
+    icon_platform_kick: svgWrap(
+      48,
+      48,
+      '<g stroke="#1B1B2F" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">' +
+        '<rect x="6" y="6" width="36" height="36" rx="9" fill="#0EAD69" />' +
+        '<polygon points="14,13 21,13 21,21 28,13 35,13 26,24 35,35 28,35 21,27 21,35 14,35" fill="#FFF8E7" stroke="#1B1B2F" stroke-width="2.5" />' +
+      '</g>'
+    ),
+
+    icon_platform_tiktok: svgWrap(
+      48,
+      48,
+      '<g stroke="#1B1B2F" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">' +
+        '<rect x="6" y="6" width="36" height="36" rx="9" fill="#1B1B2F" />' +
+        // Turquoise & pink offset note accents
+        '<path d="M 24,13 L 24,29 A 5.5,5.5 0 1,1 19,23.5" fill="none" stroke="#3BCEAC" stroke-width="4.5" />' +
+        '<path d="M 24,13 C 26,18 30,20 34,20" fill="none" stroke="#3BCEAC" stroke-width="4.5" />' +
+        '<path d="M 27,15 L 27,31 A 5.5,5.5 0 1,1 22,25.5" fill="none" stroke="#EE4266" stroke-width="4.5" />' +
+        '<path d="M 27,15 C 29,20 33,22 36,22" fill="none" stroke="#EE4266" stroke-width="4.5" />' +
+        // Crisp cream note center
+        '<path d="M 25.5,14 L 25.5,30 A 5.2,5.2 0 1,1 20.5,24.8" fill="none" stroke="#FFF8E7" stroke-width="3.5" />' +
+        '<path d="M 25.5,14 C 27.5,19 31.5,21 35,21" fill="none" stroke="#FFF8E7" stroke-width="3.5" />' +
+      '</g>'
+    ),
+
     // --- VIEWER NAME TAG ---
 
     viewer_tag: svgWrap(
@@ -1466,6 +1502,7 @@
     var o = opts || {};
     var streamerMode = !!o.streamerMode;
     var lowFx = !!o.lowFx;
+    var platform = o.platform || 'twitch';
     var text = String(username || '@izleyici');
     var fontSize = streamerMode ? 15 : 12;
     var padX = streamerMode ? 12 : 10;
@@ -1505,23 +1542,59 @@
     ctx.strokeStyle = P.ink;
     ctx.stroke();
 
-    // Purple mini chat circle badge
+    // Platform-colored mini circle badge
     var iconCx = left + padX + badgeR;
     var iconCy = top + pillH * 0.5;
     ctx.beginPath();
     ctx.arc(iconCx, iconCy, badgeR, 0, Math.PI * 2);
-    ctx.fillStyle = P.purple;
+    if (platform === 'kick') {
+      ctx.fillStyle = P.green;
+    } else if (platform === 'tiktok') {
+      ctx.fillStyle = P.pink;
+    } else {
+      ctx.fillStyle = P.purple;
+    }
     ctx.fill();
     ctx.lineWidth = 2;
     ctx.strokeStyle = P.ink;
     ctx.stroke();
 
-    // Three cream dots inside badge
-    ctx.fillStyle = P.cream;
-    for (var i = -1; i <= 1; i++) {
+    if (platform === 'kick') {
+      // Bold cream "K" inside green badge
+      ctx.strokeStyle = P.cream;
+      ctx.lineWidth = Math.max(1.8, badgeR * 0.24);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
       ctx.beginPath();
-      ctx.arc(iconCx + i * (badgeR * 0.42), iconCy, Math.max(1.2, badgeR * 0.16), 0, Math.PI * 2);
+      ctx.moveTo(iconCx - badgeR * 0.3, iconCy - badgeR * 0.42);
+      ctx.lineTo(iconCx - badgeR * 0.3, iconCy + badgeR * 0.42);
+      ctx.moveTo(iconCx + badgeR * 0.34, iconCy - badgeR * 0.42);
+      ctx.lineTo(iconCx - badgeR * 0.16, iconCy);
+      ctx.lineTo(iconCx + badgeR * 0.34, iconCy + badgeR * 0.42);
+      ctx.stroke();
+    } else if (platform === 'tiktok') {
+      // Teal accent + cream note dot inside pink badge
+      ctx.strokeStyle = P.tealLight;
+      ctx.lineWidth = Math.max(1.8, badgeR * 0.24);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(iconCx + badgeR * 0.1, iconCy - badgeR * 0.45);
+      ctx.lineTo(iconCx + badgeR * 0.1, iconCy + badgeR * 0.22);
+      ctx.moveTo(iconCx + badgeR * 0.1, iconCy - badgeR * 0.45);
+      ctx.lineTo(iconCx + badgeR * 0.44, iconCy - badgeR * 0.22);
+      ctx.stroke();
+      ctx.fillStyle = P.cream;
+      ctx.beginPath();
+      ctx.arc(iconCx - badgeR * 0.14, iconCy + badgeR * 0.24, Math.max(2, badgeR * 0.25), 0, Math.PI * 2);
       ctx.fill();
+    } else {
+      // Three cream dots inside Twitch purple badge
+      ctx.fillStyle = P.cream;
+      for (var i = -1; i <= 1; i++) {
+        ctx.beginPath();
+        ctx.arc(iconCx + i * (badgeR * 0.42), iconCy, Math.max(1.2, badgeR * 0.16), 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
 
     // Username text

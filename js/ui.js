@@ -8,6 +8,42 @@
     return document.getElementById(id);
   }
 
+  var PLATFORM_META = {
+    twitch: {
+      label: 'Twitch',
+      iconKey: 'icon_platform_twitch',
+      placeholder: 'Twitch kanal adı (ör: elraenn)',
+      bridgePlaceholder: 'Özel WebSocket köprüsü (isteğe bağlı)',
+      hint: 'Twitch: Kanal adını yazman yeterli, şifre veya OAuth gerekmez.',
+      showBridge: false
+    },
+    kick: {
+      label: 'Kick',
+      iconKey: 'icon_platform_kick',
+      placeholder: 'Kick kanal adı veya Chatroom ID (ör: 123456)',
+      bridgePlaceholder: 'İsteğe bağlı WS köprüsü (CORS engeli çıkarsa)',
+      hint: 'Kick: Kanal adını veya doğrudan Chatroom ID gir. Tarayıcı CORS engellerse Chatroom ID ya da WS köprüsü kullan.',
+      showBridge: true
+    },
+    tiktok: {
+      label: 'TikTok',
+      iconKey: 'icon_platform_tiktok',
+      placeholder: 'TikTok kullanıcı adı (@örnek)',
+      bridgePlaceholder: 'Köprü WS (TikFinity: ws://localhost:21213)',
+      hint: 'TikTok: TikFinity / IndoFinity / Social Stream Ninja yerel WS köprüsüyle bağlanır. Hediyeler de sabotaj tetikler!',
+      showBridge: true
+    }
+  };
+
+  function normalizePlatform(raw) {
+    if (YigYik.Chat && typeof YigYik.Chat.sanitizePlatform === 'function') {
+      return YigYik.Chat.sanitizePlatform(raw);
+    }
+    var p = String(raw || '').toLowerCase().trim();
+    if (p === 'kick' || p === 'tiktok') return p;
+    return 'twitch';
+  }
+
   function formatTime(sec) {
     var s = Math.max(0, Math.ceil(sec || 0));
     var m = Math.floor(s / 60);
@@ -19,6 +55,7 @@
     var h = handlers || {};
     var toastTimer = null;
     var voteOptionEls = [];
+    var selectedPlatform = 'twitch';
 
     var els = {
       loadingScreen: $('loading-screen'),
@@ -48,12 +85,16 @@
 
       votePanel: $('vote-panel'),
       voteIcon: $('vote-icon'),
+      votePlatformBadge: $('vote-platform-badge'),
+      votePlatformImg: $('vote-platform-img'),
+      votePlatformLabel: $('vote-platform-label'),
       voteTimerFill: $('vote-timer-fill'),
       voteTimerText: $('vote-timer-text'),
       voteCards: $('vote-cards'),
       sabotageRuzgar: $('sab-ruzgar'),
       sabotageDeprem: $('sab-deprem'),
       sabotageAgir: $('sab-agir'),
+      voteGiftChip: $('vote-gift-chip'),
 
       touchControls: $('touch-controls'),
       touchLeft: $('touch-left'),
@@ -75,7 +116,13 @@
       menuChatIcon: $('menu-chat-icon'),
       btnPlayNormal: $('btn-play-normal'),
       btnPlayDaily: $('btn-play-daily'),
+      platBtnTwitch: $('plat-btn-twitch'),
+      platBtnKick: $('plat-btn-kick'),
+      platBtnTiktok: $('plat-btn-tiktok'),
       twitchInput: $('twitch-channel-input'),
+      menuBridgeRow: $('menu-bridge-row'),
+      chatBridgeInput: $('chat-bridge-input'),
+      chatPlatformHint: $('chat-platform-hint'),
       btnPlayChat: $('btn-play-chat'),
       btnMenuSettings: $('btn-menu-settings'),
       btnMenuFullscreen: $('btn-menu-fullscreen'),
@@ -86,6 +133,9 @@
       setLowFx: $('set-lowfx'),
       setHitbox: $('set-hitbox'),
       setTouch: $('set-touch'),
+      setPlatform: $('set-platform'),
+      setBridgeRow: $('set-bridge-row'),
+      setBridge: $('set-bridge'),
       setChannel: $('set-channel'),
       btnSetConnect: $('btn-set-connect'),
       btnSetDisconnect: $('btn-set-disconnect'),
@@ -113,6 +163,12 @@
       btnDismissLowFx: $('btn-dismiss-lowfx')
     };
 
+    function setPlatformIcon(btn, uri) {
+      if (!btn || !uri) return;
+      var icon = btn.querySelector('.plat-btn-icon');
+      if (icon) icon.src = uri;
+    }
+
     function populateIcons() {
       var uris = Art.dataUris;
       if (els.menuLogo && uris.logo) els.menuLogo.src = uris.logo;
@@ -123,6 +179,13 @@
       if (els.menuStarIcon && uris.icon_star) els.menuStarIcon.src = uris.icon_star;
       if (els.menuChatIcon && uris.icon_chat) els.menuChatIcon.src = uris.icon_chat;
       if (els.endRecordStar && uris.icon_star) els.endRecordStar.src = uris.icon_star;
+
+      setPlatformIcon(els.platBtnTwitch, uris.icon_platform_twitch);
+      setPlatformIcon(els.platBtnKick, uris.icon_platform_kick);
+      setPlatformIcon(els.platBtnTiktok, uris.icon_platform_tiktok);
+      if (els.votePlatformImg && uris.icon_platform_twitch) {
+        els.votePlatformImg.src = uris.icon_platform_twitch;
+      }
 
       // Build 3 heart elements inside #hud-hearts
       if (els.hudHearts) {
@@ -251,19 +314,23 @@
       }
     }
 
-    function updateChatStatus(status, detail) {
+    function updateChatStatus(status, detail, platform) {
       if (!els.chatStatus || !els.chatStatusText) return;
+      var plat = normalizePlatform(platform || selectedPlatform);
+      var platLabel = (PLATFORM_META[plat] && PLATFORM_META[plat].label) || 'Twitch';
       if (status === 'idle') {
         els.chatStatus.className = 'chat-pill status-idle hidden';
         els.chatStatusText.textContent = 'Sohbet: Kapalı';
         return;
       }
-      els.chatStatus.className = 'chat-pill status-' + status;
+      els.chatStatus.className = 'chat-pill status-' + status + ' plat-' + plat;
       var label = 'Sohbet: Kapalı';
-      if (status === 'connecting') label = 'Bağlanıyor...';
-      else if (status === 'connected') label = 'Canlı ' + (detail || '');
-      else if (status === 'reconnecting') label = 'Yeniden bağlanıyor (' + (detail || '...') + ')';
-      else if (status === 'error') label = 'Bağlantı hatası';
+      if (status === 'connecting') label = platLabel + ' bağlanıyor...';
+      else if (status === 'connected') label = platLabel + ' Canlı ' + (detail || '');
+      else if (status === 'reconnecting') label = platLabel + ' yeniden bağlanıyor (' + (detail || '...') + ')';
+      else if (status === 'cors_hint') label = 'Kick: Chatroom ID / köprü gerekli';
+      else if (status === 'bridge_wait') label = platLabel + ': Köprü WS bekleniyor';
+      else if (status === 'error') label = platLabel + ' bağlantı hatası';
       els.chatStatusText.textContent = label;
     }
 
@@ -271,6 +338,21 @@
       if (!els.votePanel) return;
       els.votePanel.classList.toggle('hidden', !visible);
       if (!visible || !poll) return;
+
+      var plat = normalizePlatform(poll.platform || selectedPlatform);
+      var meta = PLATFORM_META[plat] || PLATFORM_META.twitch;
+      els.votePanel.classList.remove('plat-twitch', 'plat-kick', 'plat-tiktok');
+      els.votePanel.classList.add('plat-' + plat);
+
+      if (els.votePlatformImg && Art.dataUris[meta.iconKey]) {
+        els.votePlatformImg.src = Art.dataUris[meta.iconKey];
+      }
+      if (els.votePlatformLabel) {
+        els.votePlatformLabel.textContent = meta.label;
+      }
+      if (els.voteGiftChip) {
+        els.voteGiftChip.classList.toggle('hidden', plat !== 'tiktok');
+      }
 
       var pctTime = poll.duration > 0 ? Math.max(0, Math.min(100, (poll.timeLeft / poll.duration) * 100)) : 0;
       if (els.voteTimerFill) els.voteTimerFill.style.width = pctTime + '%';
@@ -355,15 +437,63 @@
       }
     }
 
+    function setSelectedPlatform(platform) {
+      selectedPlatform = normalizePlatform(platform);
+      var meta = PLATFORM_META[selectedPlatform] || PLATFORM_META.twitch;
+
+      var tabs = [
+        { el: els.platBtnTwitch, id: 'twitch' },
+        { el: els.platBtnKick, id: 'kick' },
+        { el: els.platBtnTiktok, id: 'tiktok' }
+      ];
+      for (var i = 0; i < tabs.length; i++) {
+        var btn = tabs[i].el;
+        if (!btn) continue;
+        var active = tabs[i].id === selectedPlatform;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      }
+
+      if (els.setPlatform && els.setPlatform.value !== selectedPlatform) {
+        els.setPlatform.value = selectedPlatform;
+      }
+      if (els.twitchInput) {
+        els.twitchInput.placeholder = meta.placeholder;
+      }
+      if (els.setChannel) {
+        els.setChannel.placeholder = meta.placeholder;
+      }
+      if (els.chatPlatformHint) {
+        els.chatPlatformHint.textContent = meta.hint;
+      }
+      if (els.menuBridgeRow) {
+        els.menuBridgeRow.classList.toggle('hidden', !meta.showBridge);
+      }
+      if (els.setBridgeRow) {
+        els.setBridgeRow.classList.toggle('hidden', !meta.showBridge);
+      }
+      if (els.chatBridgeInput) {
+        els.chatBridgeInput.placeholder = meta.bridgePlaceholder;
+      }
+      if (els.setBridge) {
+        els.setBridge.placeholder = meta.bridgePlaceholder;
+      }
+    }
+
     function syncSettingsControls(cfg) {
       if (els.setSound) els.setSound.checked = !!cfg.sound;
       if (els.setStreamer) els.setStreamer.checked = !!cfg.streamerMode;
       if (els.setLowFx) els.setLowFx.checked = !!cfg.lowFx;
       if (els.setHitbox) els.setHitbox.checked = !!cfg.showHitboxes;
       if (els.setTouch) els.setTouch.value = cfg.touchMode || 'auto';
+      setSelectedPlatform(cfg.platform || 'twitch');
       if (els.setChannel && cfg.channel !== undefined) els.setChannel.value = cfg.channel;
       if (els.twitchInput && cfg.channel !== undefined && !els.twitchInput.value) {
         els.twitchInput.value = cfg.channel;
+      }
+      if (els.setBridge && cfg.bridgeUrl !== undefined) els.setBridge.value = cfg.bridgeUrl;
+      if (els.chatBridgeInput && cfg.bridgeUrl !== undefined && !els.chatBridgeInput.value) {
+        els.chatBridgeInput.value = cfg.bridgeUrl;
       }
       document.body.classList.toggle('streamer-mode', !!cfg.streamerMode);
     }
@@ -402,17 +532,51 @@
           if (h.onStartDaily) h.onStartDaily();
         });
       }
+      function triggerMenuChatStart() {
+        var ch = els.twitchInput ? els.twitchInput.value : '';
+        var bridge = els.chatBridgeInput ? els.chatBridgeInput.value : '';
+        if (els.setChannel) els.setChannel.value = ch;
+        if (els.setBridge) els.setBridge.value = bridge;
+        if (h.onStartChat) {
+          h.onStartChat({
+            platform: selectedPlatform,
+            channel: ch,
+            bridgeUrl: bridge
+          });
+        }
+      }
+
+      var platButtons = [els.platBtnTwitch, els.platBtnKick, els.platBtnTiktok];
+      for (var pi = 0; pi < platButtons.length; pi++) {
+        (function (btn) {
+          if (!btn) return;
+          btn.addEventListener('click', function () {
+            var p = btn.getAttribute('data-platform') || 'twitch';
+            setSelectedPlatform(p);
+            if (h.onSettingChange) h.onSettingChange('platform', selectedPlatform);
+          });
+        })(platButtons[pi]);
+      }
+
       if (els.btnPlayChat) {
-        els.btnPlayChat.addEventListener('click', function () {
-          var ch = els.twitchInput ? els.twitchInput.value : '';
-          if (h.onStartChat) h.onStartChat(ch);
-        });
+        els.btnPlayChat.addEventListener('click', triggerMenuChatStart);
       }
       if (els.twitchInput) {
         els.twitchInput.addEventListener('keydown', function (ev) {
           if (ev.key === 'Enter') {
             ev.preventDefault();
-            if (h.onStartChat) h.onStartChat(els.twitchInput.value);
+            triggerMenuChatStart();
+          }
+        });
+      }
+      if (els.chatBridgeInput) {
+        els.chatBridgeInput.addEventListener('input', function () {
+          if (els.setBridge) els.setBridge.value = els.chatBridgeInput.value;
+        });
+        els.chatBridgeInput.addEventListener('keydown', function (ev) {
+          if (ev.key === 'Enter') {
+            ev.preventDefault();
+            triggerMenuChatStart();
           }
         });
       }
@@ -519,11 +683,47 @@
           if (h.onSettingChange) h.onSettingChange('touchMode', els.setTouch.value);
         });
       }
-      if (els.btnSetConnect) {
-        els.btnSetConnect.addEventListener('click', function () {
-          var ch = els.setChannel ? els.setChannel.value : '';
-          if (h.onConnectChat) h.onConnectChat(ch);
+      function triggerSettingsConnect() {
+        var ch = els.setChannel ? els.setChannel.value : '';
+        var bridge = els.setBridge ? els.setBridge.value : '';
+        if (els.twitchInput) els.twitchInput.value = ch;
+        if (els.chatBridgeInput) els.chatBridgeInput.value = bridge;
+        if (h.onConnectChat) {
+          h.onConnectChat({
+            platform: selectedPlatform,
+            channel: ch,
+            bridgeUrl: bridge
+          });
+        }
+      }
+
+      if (els.setPlatform) {
+        els.setPlatform.addEventListener('change', function () {
+          setSelectedPlatform(els.setPlatform.value);
+          if (h.onSettingChange) h.onSettingChange('platform', selectedPlatform);
         });
+      }
+      if (els.setBridge) {
+        els.setBridge.addEventListener('input', function () {
+          if (els.chatBridgeInput) els.chatBridgeInput.value = els.setBridge.value;
+        });
+        els.setBridge.addEventListener('keydown', function (ev) {
+          if (ev.key === 'Enter') {
+            ev.preventDefault();
+            triggerSettingsConnect();
+          }
+        });
+      }
+      if (els.setChannel) {
+        els.setChannel.addEventListener('keydown', function (ev) {
+          if (ev.key === 'Enter') {
+            ev.preventDefault();
+            triggerSettingsConnect();
+          }
+        });
+      }
+      if (els.btnSetConnect) {
+        els.btnSetConnect.addEventListener('click', triggerSettingsConnect);
       }
       if (els.btnSetDisconnect) {
         els.btnSetDisconnect.addEventListener('click', function () {
@@ -566,6 +766,7 @@
       hideLoading: hideLoading,
       showScreen: showScreen,
       setSettingsOpen: setSettingsOpen,
+      setSelectedPlatform: setSelectedPlatform,
       updateLives: updateLives,
       updateSoundIcon: updateSoundIcon,
       updateHud: updateHud,

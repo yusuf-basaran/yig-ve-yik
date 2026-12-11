@@ -94,8 +94,8 @@
         px += drawPill(px, 412, 'Ücretsiz Tarayıcı Oyunu', P.yellow) + 14;
         drawPill(px, 412, 'Mobil & Masaüstü', P.teal);
         var px2 = 64;
-        px2 += drawPill(px2, 474, 'Twitch Chat (!1 !2 !3)', P.purple) + 14;
-        drawPill(px2, 474, 'Şeffaf OBS Modu', P.pink);
+        px2 += drawPill(px2, 474, 'Twitch, Kick & TikTok', P.purple) + 14;
+        drawPill(px2, 474, 'OBS & !1 !2 !3 Oylama', P.pink);
 
         // Stacked playful tower on right side
         var baseX = 910;
@@ -119,9 +119,9 @@
         Art.drawItemSprite(ctx, YigYik.ITEM_MAP.cat, baseX + 38, 258, -0.09, 'dizzy', { time: 1.2 });
         Art.drawItemSprite(ctx, YigYik.ITEM_MAP.simit, baseX + 10, 198, 0.14, 'happy', { time: 1.2 });
 
-        // Viewer tags
-        Art.drawViewerTag(ctx, baseX + 10, 152, '@YayinciDostu', { streamerMode: true });
-        Art.drawViewerTag(ctx, baseX - 58, 304, '@KuleUstasi', { streamerMode: false });
+        // Viewer tags showcasing Kick & TikTok badges
+        Art.drawViewerTag(ctx, baseX + 10, 152, '@KickKuleci', { platform: 'kick', streamerMode: true });
+        Art.drawViewerTag(ctx, baseX - 58, 304, '@TikTokYayin', { platform: 'tiktok', streamerMode: false });
 
         // Subtle dark comic border around entire 1200x630 card
         ctx.strokeStyle = P.ink;

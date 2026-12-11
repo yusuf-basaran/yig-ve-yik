@@ -131,6 +131,7 @@
         spriteOffsetX: spriteOffsetX,
         spriteOffsetY: spriteOffsetY,
         viewerName: m.viewerName || '',
+        viewerPlatform: m.viewerPlatform || '',
         isHeavySabotage: !!m.isHeavySabotage,
         hasLanded: false,
         dizzyUntil: 0,

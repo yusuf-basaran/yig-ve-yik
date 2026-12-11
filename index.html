@@ -3,20 +3,20 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>YIĞ &amp; YIK — 2D Fizik Kule Oyunu (Twitch Chat &amp; OBS Destekli)</title>
-  <meta name="description" content="Sallanan tahta platformun üstüne saçma eşyalar yığ, hedef çizgisinde 3 saniye sabit kal! Tek başına oyna veya Twitch sohbetiyle canlı oyna ve OBS'e şeffaf ekle." />
+  <title>YIĞ &amp; YIK — 2D Fizik Kule Oyunu (Twitch, Kick &amp; TikTok Destekli)</title>
+  <meta name="description" content="Sallanan tahta platformun üstüne saçma eşyalar yığ, hedef çizgisinde 3 saniye sabit kal! Tek başına oyna veya Twitch, Kick ve TikTok sohbetiyle canlı oyna, OBS'e şeffaf ekle." />
   <meta name="theme-color" content="#540D6E" />
 
   <!-- Open Graph & Twitter Card -->
   <meta property="og:type" content="website" />
   <meta property="og:title" content="YIĞ &amp; YIK — 2D Fizik Kule Oyunu" />
-  <meta property="og:description" content="Saçma eşyaları sallanan platforma yığ, 3 saniye dengede tut! Mobil, masaüstü, Twitch Chat oylaması ve şeffaf OBS modu." />
+  <meta property="og:description" content="Saçma eşyaları sallanan platforma yığ, 3 saniye dengede tut! Mobil, masaüstü, Twitch / Kick / TikTok Chat oylaması ve şeffaf OBS modu." />
   <meta property="og:image" content="./og-image.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="YIĞ &amp; YIK — 2D Fizik Kule Oyunu" />
-  <meta name="twitter:description" content="Sallanan platformda kule kur! Twitch izleyicileri !1 !2 !3 ile eşya seçer, !ruzgar !deprem !agir ile sabote eder." />
+  <meta name="twitter:description" content="Sallanan platformda kule kur! Twitch, Kick ve TikTok izleyicileri !1 !2 !3 ile eşya seçer, !ruzgar !deprem !agir ile sabote eder." />
   <meta name="twitter:image" content="./og-image.png" />
 
   <!-- Data URI SVG Favicon (No external files) -->
@@ -102,12 +102,16 @@
       <!-- Floating Toast -->
       <div id="hud-toast" class="hud-toast hidden" role="status"></div>
 
-      <!-- Twitch Vote Panel -->
+      <!-- Live Chat Vote Panel -->
       <aside id="vote-panel" class="vote-panel hidden" aria-label="Canlı Sohbet Oylaması">
         <div class="vote-head">
           <div class="vote-head-left">
             <img id="vote-icon" alt="Oylama" />
             <span>Sohbet Oylaması (!1 / !2 / !3)</span>
+            <span id="vote-platform-badge" class="vote-platform-badge">
+              <img id="vote-platform-img" alt="Platform" />
+              <span id="vote-platform-label">Twitch</span>
+            </span>
           </div>
           <span id="vote-timer-text">10s</span>
         </div>
@@ -119,6 +123,7 @@
           <span id="sab-ruzgar" class="sab-chip ready">!ruzgar Hazır</span>
           <span id="sab-deprem" class="sab-chip ready">!deprem Hazır</span>
           <span id="sab-agir" class="sab-chip ready">!agir Hazır</span>
+          <span id="vote-gift-chip" class="sab-chip gift-chip hidden">Hediye = Sabotaj!</span>
         </div>
       </aside>
 
@@ -157,10 +162,30 @@
             <button type="button" id="btn-play-daily" class="comic-btn accent-green" style="justify-content:center; font-size:1rem;">Günlük Meydan Okuma</button>
           </div>
 
-          <div class="chat-join-box">
-            <img id="menu-chat-icon" alt="Twitch Sohbet" />
-            <input id="twitch-channel-input" class="comic-input" type="text" placeholder="Twitch kanal adı (ör: elraenn)" maxlength="32" autocomplete="off" />
-            <button type="button" id="btn-play-chat" class="comic-btn active">Chat Modu Başlat</button>
+          <div class="chat-connect-wrap">
+            <div class="platform-tabs" role="group" aria-label="Yayın Platformu Seçimi">
+              <button type="button" id="plat-btn-twitch" class="platform-tab-btn plat-twitch active" data-platform="twitch" aria-pressed="true">
+                <img class="plat-btn-icon" alt="Twitch" />
+                <span>Twitch</span>
+              </button>
+              <button type="button" id="plat-btn-kick" class="platform-tab-btn plat-kick" data-platform="kick" aria-pressed="false">
+                <img class="plat-btn-icon" alt="Kick" />
+                <span>Kick</span>
+              </button>
+              <button type="button" id="plat-btn-tiktok" class="platform-tab-btn plat-tiktok" data-platform="tiktok" aria-pressed="false">
+                <img class="plat-btn-icon" alt="TikTok" />
+                <span>TikTok</span>
+              </button>
+            </div>
+            <div class="chat-join-box">
+              <img id="menu-chat-icon" alt="Canlı Sohbet" />
+              <input id="twitch-channel-input" class="comic-input" type="text" placeholder="Twitch kanal adı (ör: elraenn)" maxlength="48" autocomplete="off" />
+              <button type="button" id="btn-play-chat" class="comic-btn active">Chat Modu Başlat</button>
+            </div>
+            <div id="menu-bridge-row" class="bridge-input-row hidden">
+              <input id="chat-bridge-input" class="comic-input bridge-input" type="text" placeholder="Köprü WebSocket (isteğe bağlı, ör: ws://localhost:21213)" maxlength="180" autocomplete="off" />
+            </div>
+            <div id="chat-platform-hint" class="chat-platform-hint">Twitch: Kanal adını yazman yeterli, şifre veya OAuth gerekmez.</div>
           </div>
 
           <div class="menu-footer-row">
@@ -204,8 +229,19 @@
               <option value="off">Kapalı</option>
             </select>
           </label>
+          <label class="setting-row">
+            <span>Yayın Platformu</span>
+            <select id="set-platform">
+              <option value="twitch">Twitch</option>
+              <option value="kick">Kick</option>
+              <option value="tiktok">TikTok</option>
+            </select>
+          </label>
+          <div id="set-bridge-row" class="bridge-input-row hidden">
+            <input id="set-bridge" class="comic-input bridge-input" type="text" placeholder="Köprü WebSocket (TikFinity / Social Stream Ninja)" maxlength="180" autocomplete="off" />
+          </div>
           <div class="chat-join-box">
-            <input id="set-channel" class="comic-input" type="text" placeholder="Twitch kanal adı" maxlength="32" />
+            <input id="set-channel" class="comic-input" type="text" placeholder="Kanal adı veya ID" maxlength="48" />
             <button type="button" id="btn-set-connect" class="comic-btn accent-green">Bağlan</button>
             <button type="button" id="btn-set-disconnect" class="comic-btn">Kes</button>
           </div>

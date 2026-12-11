@@ -9,7 +9,10 @@ Harici görsel, ses veya derleme adımı yoktur; tamamen HTML, CSS, vanilla Java
 - **16 Özgün SVG Eşya & 4 Durumlu Canlı Gözler:** Lastik Ördek, Karpuz, Piyano, Buzdolabı, Kedi, Çapa, Balon, Pizza Kutusu, Muz, Tuğla, Lastik Top, Çaydanlık, Simit, Bavul, Sandalye ve Kaktüs Saksısı — her biri duruma göre değişen dinamik Canvas göz ifadeleriyle (`normal`, `falling`, `dizzy`, `happy`).
 - **60 Hz Sabit Zaman Adımlı Fizik:** 60, 120 ve 144 Hz ekranlarda aynı fizik hızı; `Matter.js` yerel kopyası (`vendor/matter.min.js`) ve CDN yedeği.
 - **Ekrana Ölçekleme & Mobil Destek:** 1280×720 (16:9) letterbox ölçekleme (`devicePixelRatio <= 2`), dikey telefon uyarısı, otomatik açılan yarı şeffaf dokunmatik butonlar ve sürükle-bırak kontrolü.
-- **Twitch Sohbet Entegrasyonu (`justinfan`):** OAuth gerektirmeden anonim salt okunur WebSocket (`wss://irc-ws.chat.twitch.tv:443`) üzerinden 10 saniyelik `!1`, `!2`, `!3` canlı oylama, izleyici isim etiketleri ve bekleme süreli sabotaj komutları (`!ruzgar`, `!deprem`, `!agir`).
+- **Canlı Sohbet Entegrasyonu (Twitch, Kick & TikTok):** 10 saniyelik `!1`, `!2`, `!3` eşya oylaması, platform renkli izleyici isim etiketleri ve bekleme süreli sabotaj komutları (`!ruzgar`, `!deprem`, `!agir`).
+  - **Twitch (`justinfan`):** Şifre/OAuth gerekmeden doğrudan `wss://irc-ws.chat.twitch.tv:443` üzerinden bağlanır.
+  - **Kick:** Doğrudan kanal adı veya numeric Chatroom ID üzerinden Kick gerçek zamanlı soketine bağlanır; tarayıcı CORS/Cloudflare engeli çıkarsa Chatroom ID veya WebSocket köprüsü (`?bridge=`) kullanabilirsiniz.
+  - **TikTok:** **TikFinity / IndoFinity / Social Stream Ninja** WebSocket köprüsüyle bağlanır; sohbet oylamasına ek olarak **hediyeler de otomatik sabotaj tetikler** (küçük hediye -> `!ruzgar`, 10+ jeton -> `!agir`, 50+ jeton -> `!deprem`).
 - **Yayıncı & OBS Modu:** Yavaş çekim yıkılma tekrarı (son 5 saniye), tarihe bağlı Günlük Meydan Okuma, Düşük Efekt Modu ve gerçek şeffaf arka plan.
 
 ## Kontroller
@@ -17,10 +20,13 @@ Harici görsel, ses veya derleme adımı yoktur; tamamen HTML, CSS, vanilla Java
 - **Masaüstü:** `Ok` / `A`–`D` veya fare ile yatay yönlendir, `Q` / `E` veya fare tekerleği ile döndür, `Boşluk` / `S` / tıklama ile bırak, `F2` ile fizik hitboxlarını göster/gizle, `P` / `Esc` ile duraklat.
 - **Mobil:** Ekrandaki `SOL`, `SAĞ`, `Dön -`, `Dön +`, `BIRAK` butonları veya sürükle-bırak.
 
-## URL Parametreleri
+## URL Parametreleri (OBS ve Hızlı Başlatma)
 
 - `?obs=1` — OBS Tarayıcı Kaynağı için gerçek şeffaf arka plan ve büyük okunaklı yayıncı arayüzü.
-- `?channel=kanaladi` — Belirtilen Twitch kanalına otomatik bağlanır.
+- `?obs=1&channel=kanaladi` — Belirtilen Twitch kanalına otomatik bağlanır.
+- `?obs=1&kick=kanaladi` veya `?obs=1&kick=123456` — Kick kanalına veya doğrudan Chatroom ID'sine bağlanır.
+- `?obs=1&tiktok=kullanici&bridge=ws://localhost:21213` — TikFinity/IndoFinity/Social Stream Ninja köprüsüyle TikTok yayınına bağlanır.
+- `?platform=kick|tiktok|twitch` — Varsayılan platformu açıkça seçer.
 - `?seed=2026-12-11` — Belirli bir tarih/seed ile sabit eşya dizisi başlatır.
 
 ## Yardımcı Sayfalar ve Yayınlama

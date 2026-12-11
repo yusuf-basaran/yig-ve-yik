@@ -880,12 +880,26 @@ body.obs-mode .obs-hide {
 }
 
 .chat-pill.status-connecting .chat-dot,
-.chat-pill.status-reconnecting .chat-dot {
+.chat-pill.status-reconnecting .chat-dot,
+.chat-pill.status-cors_hint .chat-dot,
+.chat-pill.status-bridge_wait .chat-dot {
   background: var(--c-yellow);
 }
 
 .chat-pill.status-error .chat-dot {
   background: var(--c-pink);
+}
+
+.chat-pill.plat-twitch {
+  border-color: var(--c-purple);
+}
+
+.chat-pill.plat-kick {
+  border-color: var(--c-green);
+}
+
+.chat-pill.plat-tiktok {
+  border-color: var(--c-pink);
 }
 
 .next-pill {
@@ -998,12 +1012,41 @@ body.obs-mode .vote-panel {
 .vote-head-left {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 6px;
 }
 
 .vote-head-left img {
   width: 20px;
   height: 20px;
+}
+
+.vote-platform-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  border: 2px solid var(--c-ink);
+  border-radius: var(--radius-pill);
+  background: var(--c-purple);
+  color: var(--c-cream);
+  font-size: 0.68rem;
+  font-weight: 900;
+  line-height: 1.25;
+}
+
+.vote-platform-badge img {
+  width: 14px;
+  height: 14px;
+  display: block;
+}
+
+.vote-panel.plat-kick .vote-platform-badge {
+  background: var(--c-green);
+}
+
+.vote-panel.plat-tiktok .vote-platform-badge {
+  background: var(--c-pink);
 }
 
 .vote-timer-track {
@@ -1055,6 +1098,14 @@ body.obs-mode .vote-panel {
   border-radius: 6px;
 }
 
+.vote-panel.plat-kick .vote-cmd {
+  background: var(--c-green);
+}
+
+.vote-panel.plat-tiktok .vote-cmd {
+  background: var(--c-pink);
+}
+
 .vote-item-img {
   width: 34px;
   height: 34px;
@@ -1103,6 +1154,11 @@ body.obs-mode .vote-panel {
 
 .sab-chip.ready {
   background: var(--c-pink-light);
+}
+
+.sab-chip.gift-chip {
+  background: var(--c-yellow);
+  color: var(--c-ink);
 }
 
 /* Mobile Touch Controls (auto-shown on touch devices, hidden on desktop) */
@@ -1238,20 +1294,88 @@ body.obs-mode .vote-panel {
   gap: 10px;
 }
 
-.chat-join-box {
+.chat-connect-wrap {
   display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
+  flex-direction: column;
+  gap: 7px;
   background: var(--c-sky-bottom);
   border: 3px solid var(--c-ink);
   border-radius: 14px;
   padding: 10px;
+}
+
+.platform-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.platform-tab-btn {
+  appearance: none;
+  display: inline-flex;
   align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border: 2.5px solid var(--c-ink);
+  border-radius: 10px;
+  background: var(--c-cream);
+  color: var(--c-ink);
+  font-family: inherit;
+  font-weight: 900;
+  font-size: 0.84rem;
+  box-shadow: 2px 2px 0 var(--c-ink);
+  cursor: pointer;
+}
+
+.platform-tab-btn:active {
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1px 0 var(--c-ink);
+}
+
+.plat-btn-icon {
+  width: 18px;
+  height: 18px;
+  display: block;
+}
+
+.platform-tab-btn.plat-twitch.active {
+  background: var(--c-purple);
+  color: var(--c-cream);
+}
+
+.platform-tab-btn.plat-kick.active {
+  background: var(--c-green);
+  color: var(--c-cream);
+}
+
+.platform-tab-btn.plat-tiktok.active {
+  background: var(--c-pink);
+  color: var(--c-cream);
+}
+
+.chat-join-box {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+#settings-overlay .chat-join-box {
+  background: var(--c-sky-bottom);
+  border: 3px solid var(--c-ink);
+  border-radius: 14px;
+  padding: 10px;
 }
 
 .chat-join-box img {
   width: 26px;
   height: 26px;
+}
+
+.bridge-input-row {
+  display: flex;
+  gap: 8px;
 }
 
 .comic-input {
@@ -1265,6 +1389,18 @@ body.obs-mode .vote-panel {
   font-family: inherit;
   font-weight: 800;
   font-size: 0.92rem;
+}
+
+.comic-input.bridge-input {
+  padding: 6px 10px;
+  font-size: 0.8rem;
+}
+
+.chat-platform-hint {
+  font-size: 0.72rem;
+  font-weight: 800;
+  line-height: 1.25;
+  color: var(--c-ink-light);
 }
 
 .menu-footer-row {
@@ -1398,18 +1534,45 @@ body.obs-mode .vote-panel {
 
 @media (max-height: 480px) {
   .modal-card {
-    gap: 6px;
-    padding: 8px 12px;
+    gap: 5px;
+    padding: 7px 11px;
   }
   .menu-logo-img {
-    width: 155px;
+    width: 145px;
   }
   .stat-badge {
     padding: 3px 9px;
     font-size: 0.74rem;
   }
-  .chat-join-box {
+  .chat-connect-wrap {
+    gap: 5px;
     padding: 6px 8px;
+  }
+  .platform-tab-btn {
+    padding: 4px 6px;
+    font-size: 0.74rem;
+  }
+  .plat-btn-icon {
+    width: 14px;
+    height: 14px;
+  }
+  .chat-join-box {
+    padding: 2px 0;
+  }
+  #settings-overlay .chat-join-box {
+    padding: 6px 8px;
+  }
+  .comic-input {
+    padding: 5px 9px;
+    font-size: 0.8rem;
+  }
+  .comic-input.bridge-input {
+    padding: 4px 8px;
+    font-size: 0.72rem;
+  }
+  .chat-platform-hint {
+    font-size: 0.66rem;
+    line-height: 1.15;
   }
   .hud-pill {
     padding: 3px 7px;
