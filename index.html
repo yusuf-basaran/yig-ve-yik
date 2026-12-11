@@ -65,6 +65,7 @@
             </div>
             <div class="hud-pill">
               <span id="hud-round" class="hud-round-badge">TUR 1</span>
+              <span id="hud-difficulty" class="hud-diff-badge diff-medium">Orta</span>
               <span>Skor: <strong id="hud-score">0</strong></span>
               <span id="hud-best" class="hud-best-sub">En Yüksek: 0</span>
             </div>
@@ -163,6 +164,15 @@
             </div>
           </div>
 
+          <div class="difficulty-wrap">
+            <div class="difficulty-tabs" role="group" aria-label="Zorluk Seviyesi">
+              <button type="button" id="diff-btn-easy" class="diff-btn diff-easy" data-difficulty="easy" aria-pressed="false">Kolay</button>
+              <button type="button" id="diff-btn-medium" class="diff-btn diff-medium active" data-difficulty="medium" aria-pressed="true">Orta</button>
+              <button type="button" id="diff-btn-hard" class="diff-btn diff-hard" data-difficulty="hard" aria-pressed="false">Zor</button>
+            </div>
+            <div id="diff-summary-text" class="diff-summary">3 can • Dengeli fizik • 2:30 süre</div>
+          </div>
+
           <div class="menu-actions-grid">
             <button type="button" id="btn-play-normal" class="comic-btn accent-pink" style="justify-content:center; font-size:1rem;">Hemen Oyna</button>
             <button type="button" id="btn-play-daily" class="comic-btn accent-green" style="justify-content:center; font-size:1rem;">Günlük Meydan Okuma</button>
@@ -235,6 +245,14 @@
             <input id="set-hitbox" type="checkbox" />
           </label>
           <label class="setting-row">
+            <span>Zorluk Seviyesi</span>
+            <select id="set-difficulty">
+              <option value="easy">Kolay (4 Can)</option>
+              <option value="medium">Orta (3 Can)</option>
+              <option value="hard">Zor (2 Can)</option>
+            </select>
+          </label>
+          <label class="setting-row">
             <span>Dokunmatik Kontroller</span>
             <select id="set-touch">
               <option value="auto">Otomatik (Mobil)</option>
@@ -283,6 +301,7 @@
             <div class="stat-badge"><span>Skor: <strong id="end-score">0</strong></span></div>
             <div class="stat-badge" style="background:var(--c-teal-light);"><span>Tur: <strong id="end-round">1</strong></span></div>
             <div class="stat-badge"><span>Rekor: <strong id="end-best">0</strong></span></div>
+            <div class="stat-badge" id="end-difficulty-badge"><span>Seviye: <strong id="end-difficulty">Orta</strong></span></div>
           </div>
           <div id="end-new-record" class="stat-badge hidden" style="background:var(--c-yellow);">
             <img id="end-record-star" alt="Yeni Rekor" />

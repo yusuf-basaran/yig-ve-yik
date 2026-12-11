@@ -42,6 +42,9 @@
     );
     var urlBridge = YigYik.Chat.sanitizeBridgeUrl(params.get('bridge') || '');
     var urlSeed = (params.get('seed') || '').trim();
+    var urlDiffRaw = (params.get('difficulty') || params.get('zorluk') || params.get('level') || '').trim();
+    var storedDiff = YigYik.sanitizeDifficulty(Storage.get('difficulty', 'medium'));
+    var resolvedDiff = urlDiffRaw ? YigYik.sanitizeDifficulty(urlDiffRaw) : storedDiff;
 
     var isTouchDevice =
       'ontouchstart' in global ||
@@ -54,6 +57,7 @@
       lowFx: Storage.get('lowFx', '0') === '1',
       showHitboxes: false,
       touchMode: Storage.get('touchMode', 'auto'),
+      difficulty: resolvedDiff,
       platform: resolvedPlatform,
       channel:
         urlChannel ||
@@ -63,6 +67,7 @@
         (inheritStored ? YigYik.Chat.sanitizeBridgeUrl(Storage.get('bridgeUrl', '')) : '')
     };
 
+    var activeDiff = YigYik.getDifficultyConfig(settings.difficulty);
     var gameState = 'menu'; // 'menu' | 'playing' | 'paused' | 'roundWin' | 'gameOver'
     var playMode = 'normal'; // 'normal' | 'daily' | 'chat' | 'seeded'
     var activeSeed = '';
@@ -70,8 +75,8 @@
 
     var round = 1;
     var score = 0;
-    var lives = CONFIG.gameplay.maxLives;
-    var roundTimeLeft = CONFIG.gameplay.roundDurationSec;
+    var lives = activeDiff.maxLives;
+    var roundTimeLeft = activeDiff.roundDurationSec;
     var holdTimer = 0;
     var lastHoldBeepSec = 0;
     var celebrationTimer = 0;
@@ -151,21 +156,31 @@
       return isNew;
     }
 
+    function isSlipperyNow() {
+      return round >= activeDiff.hazardStartRound && Math.sin(totalElapsed * 0.25) > 0.65;
+    }
+
     function getTargetLineY() {
       return Math.max(
         CONFIG.gameplay.targetLineMinY,
-        CONFIG.gameplay.targetLineBaseY - (round - 1) * 18
+        activeDiff.targetLineBaseY - (round - 1) * activeDiff.targetLineStepY
       );
     }
 
     function pickItemForRound() {
       var list = YigYik.ITEMS;
-      // From round 2+, slightly increase chance of heavier/challenging pieces
       var pool = list;
-      if (round >= 2 && activeRng.next() < Math.min(0.45, (round - 1) * 0.14)) {
-        pool = list.filter(function (it) {
-          return it.physics.density >= 0.0022 || it.id === 'chair' || it.id === 'cactus' || it.id === 'banana';
-        });
+      if (round >= activeDiff.hardPoolStartRound) {
+        var extraStep = activeDiff.hardPoolBaseChance > 0 ? 0 : 1;
+        var chance = Math.min(
+          activeDiff.hardPoolMaxChance,
+          activeDiff.hardPoolBaseChance + (round - activeDiff.hardPoolStartRound + extraStep) * activeDiff.hardPoolStepChance
+        );
+        if (activeRng.next() < chance) {
+          pool = list.filter(function (it) {
+            return it.physics.density >= 0.0022 || it.id === 'chair' || it.id === 'cactus' || it.id === 'banana';
+          });
+        }
       }
       var picked = activeRng.pick(pool) || list[0];
       return { item: picked, viewerName: '', viewerPlatform: '', isHeavySabotage: false };
@@ -324,11 +339,11 @@
         onItemLost: function (entry) {
           if (gameState !== 'playing') return;
           lives = Math.max(0, lives - 1);
-          ui.updateLives(lives, CONFIG.gameplay.maxLives);
+          ui.updateLives(lives, activeDiff.maxLives);
           Audio.playLifeLost();
 
           if (lives <= 0) {
-            triggerGameOver('3 can bitti! Kule çöktü.');
+            triggerGameOver(activeDiff.maxLives + ' can bitti! Kule çöktü.');
           } else {
             ui.showToast(entry.item.name + ' düştü! Kalan can: ' + lives, 'danger');
           }
@@ -339,6 +354,11 @@
     function startSession(mode, options) {
       var opts = options || {};
       playMode = mode;
+
+      var diffId = YigYik.sanitizeDifficulty(opts.difficulty || settings.difficulty);
+      settings.difficulty = diffId;
+      activeDiff = YigYik.getDifficultyConfig(diffId);
+      if (ui && ui.setSelectedDifficulty) ui.setSelectedDifficulty(diffId);
 
       if (mode === 'daily') {
         activeSeed = todaySeed;
@@ -351,8 +371,8 @@
 
       round = 1;
       score = 0;
-      lives = CONFIG.gameplay.maxLives;
-      roundTimeLeft = CONFIG.gameplay.roundDurationSec;
+      lives = activeDiff.maxLives;
+      roundTimeLeft = activeDiff.roundDurationSec;
       holdTimer = 0;
       lastHoldBeepSec = 0;
       celebrationTimer = 0;
@@ -371,7 +391,8 @@
       obsAutoRestartTimer = 0;
 
       physics.reset(false);
-      ui.updateLives(lives, CONFIG.gameplay.maxLives);
+      physics.setGravity(activeDiff.gravity);
+      ui.updateLives(lives, activeDiff.maxLives);
 
       if (mode === 'chat' && (opts.channel || opts.bridgeUrl)) {
         var plat = YigYik.Chat.sanitizePlatform(opts.platform || settings.platform);
@@ -408,7 +429,7 @@
 
     function startNextRound() {
       round += 1;
-      roundTimeLeft = CONFIG.gameplay.roundDurationSec;
+      roundTimeLeft = activeDiff.roundDurationSec;
       holdTimer = 0;
       lastHoldBeepSec = 0;
       celebrationTimer = 0;
@@ -440,6 +461,7 @@
         score: score,
         round: round,
         bestScore: getBestForMode(),
+        difficultyLabel: activeDiff.label,
         isNewRecord: isNew,
         replayActive: replayFrames.length > 10
       });
@@ -450,7 +472,8 @@
       gameState = 'roundWin';
       celebrationTimer = 2.4;
       Audio.playWin();
-      var bonus = 500 + round * 250 + Math.round(roundTimeLeft * 4);
+      var baseBonus = 500 + round * 250 + Math.round(roundTimeLeft * 4);
+      var bonus = Math.round(baseBonus * activeDiff.scoreMul);
       score += bonus;
       saveBestIfNeeded();
       spawnConfettiRain(36);
@@ -463,7 +486,7 @@
       Audio.unlock();
       Audio.playDrop();
 
-      var slipperyRound = round >= 3 && Math.sin(totalElapsed * 0.25) > 0.65;
+      var slipperyRound = isSlipperyNow();
       physics.spawnItem(currentQueueEntry.item, dropperX, CONFIG.physics.dropY, dropperAngle, {
         viewerName: currentQueueEntry.viewerName,
         viewerPlatform: currentQueueEntry.viewerPlatform || '',
@@ -471,7 +494,8 @@
         slippery: slipperyRound
       });
 
-      score += 25 + (currentQueueEntry.isHeavySabotage ? 35 : 0);
+      var dropBase = 25 + (currentQueueEntry.isHeavySabotage ? 35 : 0);
+      score += Math.round(dropBase * activeDiff.scoreMul);
       dropCooldown = 0.42;
       advanceItemQueue();
       syncHudDisplay();
@@ -489,13 +513,15 @@
 
       ui.updateHud({
         round: round,
+        difficultyId: activeDiff.id,
+        difficultyLabel: activeDiff.label,
         score: score,
         bestScore: getBestForMode(),
         timeLeft: roundTimeLeft,
         seedLabel: seedLabel,
         nextItem: nextQueueEntry ? nextQueueEntry.item : null,
         windLabel: windLabel,
-        slippery: round >= 3 && Math.sin(totalElapsed * 0.25) > 0.65,
+        slippery: isSlipperyNow(),
         quakeActive: sabotageQuakeTimer > 0,
         heavyQueued: heavySabotageQueue.length > 0
       });
@@ -589,7 +615,13 @@
         if (isObsMode) {
           obsAutoRestartTimer -= dtSec;
           if (obsAutoRestartTimer <= 0) {
-            startSession(playMode, { channel: settings.channel, seed: activeSeed });
+            startSession(playMode, {
+              platform: settings.platform,
+              channel: settings.channel,
+              bridgeUrl: settings.bridgeUrl,
+              seed: activeSeed,
+              difficulty: settings.difficulty
+            });
           }
         }
         return;
@@ -621,11 +653,12 @@
         return;
       }
 
-      // Wind gusts on round >= 2
-      if (round >= 2) {
+      // Wind gusts starting from activeDiff.windStartRound
+      if (round >= activeDiff.windStartRound) {
         windTimer += dtSec;
         var gustCycle = Math.sin(windTimer * 0.42);
-        windForce = gustCycle > 0.45 ? (round - 1) * 0.95 : gustCycle < -0.45 ? -(round - 1) * 0.95 : 0;
+        var gustAmp = (round - activeDiff.windStartRound + 1) * 0.95 * activeDiff.windMul;
+        windForce = gustCycle > 0.45 ? gustAmp : gustCycle < -0.45 ? -gustAmp : 0;
       } else {
         windForce = 0;
       }
@@ -635,29 +668,31 @@
       if (sabotageQuakeTimer > 0) sabotageQuakeTimer = Math.max(0, sabotageQuakeTimer - dtSec);
 
       var activeWind = sabotageWindTimer > 0 ? sabotageWindForce : windForce;
-      var roundQuake = round >= 3 && Math.sin(totalElapsed * 0.55) > 0.92 ? 0.018 : 0;
+      var roundQuake = round >= activeDiff.hazardStartRound && Math.sin(totalElapsed * 0.55) > 0.92 ? 0.018 : 0;
       var activeQuake = sabotageQuakeTimer > 0 ? 0.042 : roundQuake;
-      var slipperyRound = round >= 3 && Math.sin(totalElapsed * 0.25) > 0.65;
+      var slipperyRound = isSlipperyNow();
 
       physics.step(fixedDtMs, {
-        swayMul: 1 + (round - 1) * 0.24,
-        swaySpeedMul: 1 + (round - 1) * 0.12,
+        swayMul: activeDiff.swayMul * (1 + (round - 1) * 0.24),
+        swaySpeedMul: activeDiff.swaySpeedMul * (1 + (round - 1) * 0.12),
+        weightTiltMul: activeDiff.weightTiltMul,
         windForce: activeWind,
         quakeAmp: activeQuake,
         slippery: slipperyRound
       });
 
-      // Target hold check (3 seconds stable above target line)
+      // Target hold check (stable above target line)
+      var holdTargetSec = activeDiff.holdDurationSec;
       var targetY = getTargetLineY();
       var stats = physics.getTowerStats(targetY);
       if (stats.reachingTarget) {
         holdTimer += dtSec;
         var secStep = Math.floor(holdTimer);
-        if (secStep >= 1 && secStep <= 3 && secStep > lastHoldBeepSec) {
+        if (secStep >= 1 && secStep <= Math.ceil(holdTargetSec) && secStep > lastHoldBeepSec) {
           lastHoldBeepSec = secStep;
           Audio.playHoldTick(secStep);
         }
-        if (holdTimer >= CONFIG.gameplay.holdDurationSec) {
+        if (holdTimer >= holdTargetSec) {
           triggerRoundWin();
           return;
         }
@@ -672,7 +707,7 @@
       }
 
       // Record replay frame
-      var sunsetProg = clamp(1 - roundTimeLeft / CONFIG.gameplay.roundDurationSec + (round - 1) * 0.12, 0, 1);
+      var sunsetProg = clamp(1 - roundTimeLeft / activeDiff.roundDurationSec + (round - 1) * 0.12, 0, 1);
       recordReplaySnapshot(targetY, sunsetProg);
     }
 
@@ -693,7 +728,7 @@
 
       var sunsetProgress = frame
         ? frame.sunsetProgress
-        : clamp(1 - roundTimeLeft / CONFIG.gameplay.roundDurationSec + (round - 1) * 0.12, 0, 1);
+        : clamp(1 - roundTimeLeft / activeDiff.roundDurationSec + (round - 1) * 0.12, 0, 1);
 
       if (!isObsMode) {
         Art.drawBackground(ctx, LOGICAL_W, LOGICAL_H, sunsetProgress, t, { lowFx: settings.lowFx });
@@ -701,7 +736,7 @@
 
       var targetY = frame ? frame.targetLineY : getTargetLineY();
       if (gameState !== 'menu') {
-        var holdProg = gameState === 'roundWin' ? 1 : clamp(holdTimer / CONFIG.gameplay.holdDurationSec, 0, 1);
+        var holdProg = gameState === 'roundWin' ? 1 : clamp(holdTimer / activeDiff.holdDurationSec, 0, 1);
         Art.drawTargetLine(ctx, targetY, LOGICAL_W, holdProg, t);
       }
 
@@ -1166,7 +1201,8 @@
             platform: settings.platform,
             channel: settings.channel,
             bridgeUrl: settings.bridgeUrl,
-            seed: activeSeed
+            seed: activeSeed,
+            difficulty: settings.difficulty
           });
         },
         onGoMenu: function () {
@@ -1207,6 +1243,17 @@
           } else if (key === 'touchMode') {
             Storage.set('touchMode', val);
             updateTouchVisibility();
+          } else if (key === 'difficulty') {
+            var diffVal = YigYik.sanitizeDifficulty(val);
+            settings.difficulty = diffVal;
+            Storage.set('difficulty', diffVal);
+            ui.setSelectedDifficulty(diffVal);
+            if (gameState !== 'menu') {
+              ui.showToast(
+                'Zorluk: ' + YigYik.getDifficultyConfig(diffVal).label + ' (yeni oyunda geçerli)',
+                'info'
+              );
+            }
           } else if (key === 'platform') {
             var platVal = YigYik.Chat.sanitizePlatform(val);
             settings.platform = platVal;
@@ -1264,7 +1311,7 @@
       bindInputs();
       resizeViewport();
 
-      // Load all 46 SVG data URIs while showing progress bar
+      // Load all 47 SVG data URIs while showing progress bar
       var progressPoll = global.setInterval(function () {
         ui.setLoadingProgress(Art.getLoadedCount(), Art.getTotalCount());
       }, 40);
@@ -1280,25 +1327,27 @@
           ui.syncSettingsControls(settings);
           ui.hideLoading();
 
-          // URL-driven auto start (?obs=1, ?platform=..., ?channel=..., ?kick=..., ?tiktok=..., ?bridge=..., ?seed=...)
+          // URL-driven auto start (?obs=1, ?platform=..., ?channel=..., ?kick=..., ?tiktok=..., ?bridge=..., ?seed=..., ?zorluk=...)
           var hasAutoChat = !!(urlChannel || (resolvedPlatform !== 'twitch' && urlBridge));
           if (hasAutoChat && urlSeed) {
             startSession('chat', {
               platform: resolvedPlatform,
               channel: urlChannel,
               bridgeUrl: settings.bridgeUrl,
-              seed: urlSeed
+              seed: urlSeed,
+              difficulty: settings.difficulty
             });
           } else if (hasAutoChat) {
             startSession('chat', {
               platform: resolvedPlatform,
               channel: urlChannel,
-              bridgeUrl: settings.bridgeUrl
+              bridgeUrl: settings.bridgeUrl,
+              difficulty: settings.difficulty
             });
           } else if (urlSeed) {
-            startSession('seeded', { seed: urlSeed });
+            startSession('seeded', { seed: urlSeed, difficulty: settings.difficulty });
           } else if (isObsMode) {
-            startSession('normal');
+            startSession('normal', { difficulty: settings.difficulty });
           } else {
             ui.showScreen('menu');
           }
@@ -1317,6 +1366,9 @@
         return {
           gameState: gameState,
           playMode: playMode,
+          difficulty: activeDiff.id,
+          maxLives: activeDiff.maxLives,
+          roundDurationSec: activeDiff.roundDurationSec,
           platform: settings.platform,
           round: round,
           score: score,

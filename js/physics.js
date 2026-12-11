@@ -214,7 +214,8 @@
           torqueSum += clamp(dx, -1.3, 1.3) * Math.min(b.mass, 12);
         }
       }
-      var targetWeightTilt = clamp(torqueSum * 0.0042, -0.09, 0.09);
+      var weightTiltMul = e.weightTiltMul || 1.0;
+      var targetWeightTilt = clamp(torqueSum * 0.0042 * weightTiltMul, -0.11, 0.11);
       currentWeightTilt += (targetWeightTilt - currentWeightTilt) * Math.min(1, dtSec * 3.5);
 
       swayPhase += dtSec * pCfg.platformSwaySpeed * swaySpdMul;
@@ -386,6 +387,10 @@
       ctx.stroke();
     }
 
+    function setGravity(g) {
+      engine.gravity.y = typeof g === 'number' && g > 0 ? g : pCfg.gravity;
+    }
+
     return {
       engine: engine,
       platform: platform,
@@ -395,6 +400,7 @@
       spawnItem: spawnItem,
       step: step,
       reset: reset,
+      setGravity: setGravity,
       getTowerStats: getTowerStats,
       drawPhysicsHitboxes: drawPhysicsHitboxes
     };

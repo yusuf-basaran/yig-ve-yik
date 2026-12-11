@@ -813,6 +813,29 @@ body.obs-mode .obs-hide {
   font-size: 0.85em;
 }
 
+.hud-diff-badge {
+  border: 2px solid var(--c-ink);
+  border-radius: var(--radius-pill);
+  padding: 1px 8px;
+  font-size: 0.78em;
+  font-weight: 900;
+}
+
+.hud-diff-badge.diff-easy {
+  background: var(--c-green);
+  color: var(--c-cream);
+}
+
+.hud-diff-badge.diff-medium {
+  background: var(--c-yellow);
+  color: var(--c-ink);
+}
+
+.hud-diff-badge.diff-hard {
+  background: var(--c-pink);
+  color: var(--c-cream);
+}
+
 .hud-best-sub {
   font-size: 0.78em;
   color: var(--c-ink-light);
@@ -1299,6 +1322,60 @@ body.obs-mode .vote-panel {
   height: 20px;
 }
 
+.difficulty-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.difficulty-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.diff-btn {
+  appearance: none;
+  padding: 6px 8px;
+  border: 2.5px solid var(--c-ink);
+  border-radius: 10px;
+  background: var(--c-cream);
+  color: var(--c-ink);
+  font-family: inherit;
+  font-weight: 900;
+  font-size: 0.84rem;
+  box-shadow: 2px 2px 0 var(--c-ink);
+  cursor: pointer;
+  transition: transform 0.1s ease, box-shadow 0.1s ease, background-color 0.1s ease;
+}
+
+.diff-btn:active {
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1px 0 var(--c-ink);
+}
+
+.diff-btn.diff-easy.active {
+  background: var(--c-green);
+  color: var(--c-cream);
+}
+
+.diff-btn.diff-medium.active {
+  background: var(--c-yellow);
+  color: var(--c-ink);
+}
+
+.diff-btn.diff-hard.active {
+  background: var(--c-pink);
+  color: var(--c-cream);
+}
+
+.diff-summary {
+  text-align: center;
+  font-size: 0.73rem;
+  font-weight: 800;
+  color: var(--c-ink-light);
+}
+
 .menu-actions-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1636,6 +1713,16 @@ body.touch-active .creator-watermark {
   .stat-badge {
     padding: 3px 9px;
     font-size: 0.74rem;
+  }
+  .difficulty-wrap {
+    gap: 3px;
+  }
+  .diff-btn {
+    padding: 4px 6px;
+    font-size: 0.74rem;
+  }
+  .diff-summary {
+    font-size: 0.66rem;
   }
   .chat-connect-wrap {
     gap: 5px;

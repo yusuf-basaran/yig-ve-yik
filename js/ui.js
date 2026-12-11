@@ -65,6 +65,7 @@
       hud: $('hud'),
       hudHearts: $('hud-hearts'),
       hudRound: $('hud-round'),
+      hudDifficulty: $('hud-difficulty'),
       hudScore: $('hud-score'),
       hudBest: $('hud-best'),
       hudSeedPill: $('hud-seed-pill'),
@@ -114,6 +115,10 @@
       menuTrophyIcon: $('menu-trophy-icon'),
       menuStarIcon: $('menu-star-icon'),
       menuChatIcon: $('menu-chat-icon'),
+      diffBtnEasy: $('diff-btn-easy'),
+      diffBtnMedium: $('diff-btn-medium'),
+      diffBtnHard: $('diff-btn-hard'),
+      diffSummaryText: $('diff-summary-text'),
       btnPlayNormal: $('btn-play-normal'),
       btnPlayDaily: $('btn-play-daily'),
       platBtnTwitch: $('plat-btn-twitch'),
@@ -137,6 +142,7 @@
       setStreamer: $('set-streamer'),
       setLowFx: $('set-lowfx'),
       setHitbox: $('set-hitbox'),
+      setDifficulty: $('set-difficulty'),
       setTouch: $('set-touch'),
       setPlatform: $('set-platform'),
       setBridgeRow: $('set-bridge-row'),
@@ -157,6 +163,8 @@
       endScore: $('end-score'),
       endRound: $('end-round'),
       endBest: $('end-best'),
+      endDifficulty: $('end-difficulty'),
+      endDifficultyBadge: $('end-difficulty-badge'),
       endNewRecord: $('end-new-record'),
       endRecordStar: $('end-record-star'),
       endReplayPill: $('end-replay-pill'),
@@ -279,14 +287,23 @@
 
     function updateLives(lives, maxLives) {
       if (!els.hudHearts) return;
+      var total = Math.max(1, maxLives || 3);
       var imgs = els.hudHearts.querySelectorAll('img');
+      if (imgs.length !== total) {
+        els.hudHearts.innerHTML = '';
+        for (var hIdx = 0; hIdx < total; hIdx++) {
+          var heartImg = document.createElement('img');
+          heartImg.className = 'hud-heart';
+          heartImg.alt = 'Can';
+          els.hudHearts.appendChild(heartImg);
+        }
+        imgs = els.hudHearts.querySelectorAll('img');
+      }
       for (var i = 0; i < imgs.length; i++) {
         var alive = i < lives;
         imgs[i].src = alive ? Art.dataUris.icon_heart : Art.dataUris.icon_heart_empty;
         imgs[i].classList.toggle('lost', !alive);
-        if (i >= (maxLives || 3)) {
-          imgs[i].style.display = 'none';
-        }
+        imgs[i].style.display = '';
       }
     }
 
@@ -301,6 +318,10 @@
 
     function updateHud(data) {
       if (els.hudRound) els.hudRound.textContent = 'TUR ' + data.round;
+      if (els.hudDifficulty && data.difficultyId) {
+        els.hudDifficulty.textContent = data.difficultyLabel || 'Orta';
+        els.hudDifficulty.className = 'hud-diff-badge diff-' + data.difficultyId;
+      }
       if (els.hudScore) els.hudScore.textContent = String(data.score);
       if (els.hudBest) els.hudBest.textContent = 'En Yüksek: ' + data.bestScore;
       if (els.hudTimerText) {
@@ -436,6 +457,9 @@
       if (els.endScore) els.endScore.textContent = String(summary.score || 0);
       if (els.endRound) els.endRound.textContent = String(summary.round || 1);
       if (els.endBest) els.endBest.textContent = String(summary.bestScore || 0);
+      if (els.endDifficulty && summary.difficultyLabel) {
+        els.endDifficulty.textContent = summary.difficultyLabel;
+      }
       if (els.endNewRecord) els.endNewRecord.classList.toggle('hidden', !summary.isNewRecord);
       if (els.endReplayPill) els.endReplayPill.classList.toggle('hidden', !summary.replayActive);
       showScreen('end');
@@ -459,6 +483,37 @@
     function setLowFxPromptVisible(visible) {
       if (els.lowFxPrompt) {
         els.lowFxPrompt.classList.toggle('hidden', !visible);
+      }
+    }
+
+    function setSelectedDifficulty(difficulty) {
+      var diffId =
+        typeof YigYik.sanitizeDifficulty === 'function'
+          ? YigYik.sanitizeDifficulty(difficulty)
+          : 'medium';
+      var diffCfg =
+        typeof YigYik.getDifficultyConfig === 'function'
+          ? YigYik.getDifficultyConfig(diffId)
+          : null;
+
+      var btns = [
+        { el: els.diffBtnEasy, id: 'easy' },
+        { el: els.diffBtnMedium, id: 'medium' },
+        { el: els.diffBtnHard, id: 'hard' }
+      ];
+      for (var i = 0; i < btns.length; i++) {
+        var btn = btns[i].el;
+        if (!btn) continue;
+        var active = btns[i].id === diffId;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      }
+
+      if (els.setDifficulty && els.setDifficulty.value !== diffId) {
+        els.setDifficulty.value = diffId;
+      }
+      if (els.diffSummaryText && diffCfg && diffCfg.summary) {
+        els.diffSummaryText.textContent = diffCfg.summary;
       }
     }
 
@@ -511,6 +566,7 @@
       if (els.setLowFx) els.setLowFx.checked = !!cfg.lowFx;
       if (els.setHitbox) els.setHitbox.checked = !!cfg.showHitboxes;
       if (els.setTouch) els.setTouch.value = cfg.touchMode || 'auto';
+      setSelectedDifficulty(cfg.difficulty || 'medium');
       setSelectedPlatform(cfg.platform || 'twitch');
       if (els.setChannel && cfg.channel !== undefined) els.setChannel.value = cfg.channel;
       if (els.twitchInput && cfg.channel !== undefined && !els.twitchInput.value) {
@@ -547,6 +603,18 @@
     }
 
     function bindEvents() {
+      var diffButtons = [els.diffBtnEasy, els.diffBtnMedium, els.diffBtnHard];
+      for (var di = 0; di < diffButtons.length; di++) {
+        (function (btn) {
+          if (!btn) return;
+          btn.addEventListener('click', function () {
+            var d = btn.getAttribute('data-difficulty') || 'medium';
+            setSelectedDifficulty(d);
+            if (h.onSettingChange) h.onSettingChange('difficulty', d);
+          });
+        })(diffButtons[di]);
+      }
+
       if (els.btnPlayNormal) {
         els.btnPlayNormal.addEventListener('click', function () {
           if (h.onStartNormal) h.onStartNormal();
@@ -703,6 +771,12 @@
           if (h.onSettingChange) h.onSettingChange('showHitboxes', els.setHitbox.checked);
         });
       }
+      if (els.setDifficulty) {
+        els.setDifficulty.addEventListener('change', function () {
+          setSelectedDifficulty(els.setDifficulty.value);
+          if (h.onSettingChange) h.onSettingChange('difficulty', els.setDifficulty.value);
+        });
+      }
       if (els.setTouch) {
         els.setTouch.addEventListener('change', function () {
           if (h.onSettingChange) h.onSettingChange('touchMode', els.setTouch.value);
@@ -791,6 +865,7 @@
       hideLoading: hideLoading,
       showScreen: showScreen,
       setSettingsOpen: setSettingsOpen,
+      setSelectedDifficulty: setSelectedDifficulty,
       setSelectedPlatform: setSelectedPlatform,
       updateLives: updateLives,
       updateSoundIcon: updateSoundIcon,

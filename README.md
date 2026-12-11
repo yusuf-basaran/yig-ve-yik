@@ -13,6 +13,10 @@ Harici görsel, ses veya derleme adımı yoktur; tamamen HTML, CSS, vanilla Java
   - **Twitch (`justinfan`):** Şifre/OAuth gerekmeden doğrudan `wss://irc-ws.chat.twitch.tv:443` üzerinden bağlanır.
   - **Kick:** Doğrudan kanal adı veya numeric Chatroom ID üzerinden Kick gerçek zamanlı soketine bağlanır; tarayıcı CORS/Cloudflare engeli çıkarsa Chatroom ID veya WebSocket köprüsü (`?bridge=`) kullanabilirsiniz.
   - **TikTok:** **TikFinity / IndoFinity / Social Stream Ninja** WebSocket köprüsüyle bağlanır; sohbet oylamasına ek olarak **hediyeler de otomatik sabotaj tetikler** (küçük hediye -> `!ruzgar`, 10+ jeton -> `!agir`, 50+ jeton -> `!deprem`).
+- **3 Zorluk Seviyesi (Kolay / Orta / Zor):**
+  - **Kolay:** 4 can, hafif sallanma, 3:00 tur süresi, 2.5 sn sabit kalma.
+  - **Orta:** 3 can, dengeli fizik, 2:30 tur süresi, 3.0 sn sabit kalma.
+  - **Zor:** 2 can, daha yüksek hedef çizgisi, ilk turdan itibaren rüzgâr ve sert sallanma, 1:55 süre ve **1.4× puan** çarpanı.
 - **Yayıncı & OBS Modu:** Yavaş çekim yıkılma tekrarı (son 5 saniye), tarihe bağlı Günlük Meydan Okuma, Düşük Efekt Modu ve gerçek şeffaf arka plan.
 
 ## Kontroller
@@ -27,6 +31,7 @@ Harici görsel, ses veya derleme adımı yoktur; tamamen HTML, CSS, vanilla Java
 - `?obs=1&kick=kanaladi` veya `?obs=1&kick=123456` — Kick kanalına veya doğrudan Chatroom ID'sine bağlanır.
 - `?obs=1&tiktok=kullanici&bridge=ws://localhost:21213` — TikFinity/IndoFinity/Social Stream Ninja köprüsüyle TikTok yayınına bağlanır.
 - `?platform=kick|tiktok|twitch` — Varsayılan platformu açıkça seçer.
+- `?zorluk=kolay|orta|zor` (veya `?difficulty=easy|medium|hard`) — Başlangıç zorluk seviyesini ayarlar.
 - `?seed=2026-12-11` — Belirli bir tarih/seed ile sabit eşya dizisi başlatır.
 
 ## Yardımcı Sayfalar ve Yayınlama

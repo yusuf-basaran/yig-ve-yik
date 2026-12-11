@@ -98,6 +98,74 @@
       handle: 'the_beta',
       fullName: 'Yusuf Başaran',
       url: 'https://github.com/yusuf-basaran/yig-ve-yik'
+    },
+    difficulties: {
+      easy: {
+        id: 'easy',
+        label: 'Kolay',
+        summary: '4 can • Hafif sallanma • 3:00 süre',
+        maxLives: 4,
+        roundDurationSec: 180,
+        holdDurationSec: 2.5,
+        targetLineBaseY: 285,
+        targetLineStepY: 14,
+        gravity: 0.9,
+        swayMul: 0.62,
+        swaySpeedMul: 0.78,
+        weightTiltMul: 0.65,
+        windStartRound: 3,
+        windMul: 0.65,
+        hazardStartRound: 4,
+        hardPoolStartRound: 3,
+        hardPoolBaseChance: 0.0,
+        hardPoolStepChance: 0.08,
+        hardPoolMaxChance: 0.3,
+        scoreMul: 0.85
+      },
+      medium: {
+        id: 'medium',
+        label: 'Orta',
+        summary: '3 can • Dengeli fizik • 2:30 süre',
+        maxLives: 3,
+        roundDurationSec: 150,
+        holdDurationSec: 3.0,
+        targetLineBaseY: 250,
+        targetLineStepY: 18,
+        gravity: 1.0,
+        swayMul: 1.0,
+        swaySpeedMul: 1.0,
+        weightTiltMul: 1.0,
+        windStartRound: 2,
+        windMul: 1.0,
+        hazardStartRound: 3,
+        hardPoolStartRound: 2,
+        hardPoolBaseChance: 0.0,
+        hardPoolStepChance: 0.14,
+        hardPoolMaxChance: 0.45,
+        scoreMul: 1.0
+      },
+      hard: {
+        id: 'hard',
+        label: 'Zor',
+        summary: '2 can • Sert rüzgâr & sallanma • 1.4x puan',
+        maxLives: 2,
+        roundDurationSec: 115,
+        holdDurationSec: 3.5,
+        targetLineBaseY: 215,
+        targetLineStepY: 20,
+        gravity: 1.12,
+        swayMul: 1.38,
+        swaySpeedMul: 1.28,
+        weightTiltMul: 1.35,
+        windStartRound: 1,
+        windMul: 1.35,
+        hazardStartRound: 2,
+        hardPoolStartRound: 1,
+        hardPoolBaseChance: 0.18,
+        hardPoolStepChance: 0.16,
+        hardPoolMaxChance: 0.6,
+        scoreMul: 1.4
+      }
     }
   };
 
@@ -640,5 +708,41 @@
       };
     }
   };
+
+  function sanitizeDifficulty(raw) {
+    var s = String(raw || '').trim().toLowerCase();
+    if (s === 'easy' || s === 'kolay') return 'easy';
+    if (s === 'hard' || s === 'zor') return 'hard';
+    return 'medium';
+  }
+
+  function getDifficultyConfig(raw) {
+    var id = sanitizeDifficulty(raw);
+    return (YigYik.CONFIG.difficulties && YigYik.CONFIG.difficulties[id]) || {
+      id: 'medium',
+      label: 'Orta',
+      summary: '3 can • Dengeli fizik • 2:30 süre',
+      maxLives: YigYik.CONFIG.gameplay.maxLives,
+      roundDurationSec: YigYik.CONFIG.gameplay.roundDurationSec,
+      holdDurationSec: YigYik.CONFIG.gameplay.holdDurationSec,
+      targetLineBaseY: YigYik.CONFIG.gameplay.targetLineBaseY,
+      targetLineStepY: 18,
+      gravity: YigYik.CONFIG.physics.gravity,
+      swayMul: 1.0,
+      swaySpeedMul: 1.0,
+      weightTiltMul: 1.0,
+      windStartRound: 2,
+      windMul: 1.0,
+      hazardStartRound: 3,
+      hardPoolStartRound: 2,
+      hardPoolBaseChance: 0.0,
+      hardPoolStepChance: 0.14,
+      hardPoolMaxChance: 0.45,
+      scoreMul: 1.0
+    };
+  }
+
+  YigYik.sanitizeDifficulty = sanitizeDifficulty;
+  YigYik.getDifficultyConfig = getDifficultyConfig;
 })(window);
 
