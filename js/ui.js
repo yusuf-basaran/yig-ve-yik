@@ -126,6 +126,11 @@
       btnPlayChat: $('btn-play-chat'),
       btnMenuSettings: $('btn-menu-settings'),
       btnMenuFullscreen: $('btn-menu-fullscreen'),
+      menuSigIcon: $('menu-sig-icon'),
+      menuCreditLink: $('menu-credit-link'),
+      menuCreditText: $('menu-credit-text'),
+      watermarkSigIcon: $('watermark-sig-icon'),
+      watermarkCreditText: $('watermark-credit-text'),
 
       settingsOverlay: $('settings-overlay'),
       setSound: $('set-sound'),
@@ -171,6 +176,7 @@
 
     function populateIcons() {
       var uris = Art.dataUris;
+      var credits = YigYik.CONFIG && YigYik.CONFIG.credits;
       if (els.menuLogo && uris.logo) els.menuLogo.src = uris.logo;
       if (els.hudTimerIcon && uris.icon_timer) els.hudTimerIcon.src = uris.icon_timer;
       if (els.btnSettingsIcon && uris.icon_settings) els.btnSettingsIcon.src = uris.icon_settings;
@@ -179,6 +185,22 @@
       if (els.menuStarIcon && uris.icon_star) els.menuStarIcon.src = uris.icon_star;
       if (els.menuChatIcon && uris.icon_chat) els.menuChatIcon.src = uris.icon_chat;
       if (els.endRecordStar && uris.icon_star) els.endRecordStar.src = uris.icon_star;
+      if (els.menuSigIcon && uris.icon_signature) els.menuSigIcon.src = uris.icon_signature;
+      if (els.watermarkSigIcon && uris.icon_signature) els.watermarkSigIcon.src = uris.icon_signature;
+
+      if (credits) {
+        if (els.menuCreditLink && credits.url) {
+          els.menuCreditLink.href = credits.url;
+        }
+        if (els.menuCreditText && credits.displayName) {
+          els.menuCreditText.innerHTML = 'Tasarım &amp; Kod: <strong></strong>';
+          var strong = els.menuCreditText.querySelector('strong');
+          if (strong) strong.textContent = credits.displayName;
+        }
+        if (els.watermarkCreditText && credits.displayName) {
+          els.watermarkCreditText.textContent = 'by ' + credits.displayName;
+        }
+      }
 
       setPlatformIcon(els.platBtnTwitch, uris.icon_platform_twitch);
       setPlatformIcon(els.platBtnKick, uris.icon_platform_kick);
@@ -422,6 +444,9 @@
     function setTouchVisible(visible) {
       if (els.touchControls) {
         els.touchControls.classList.toggle('hidden', !visible);
+      }
+      if (document.body) {
+        document.body.classList.toggle('touch-active', !!visible);
       }
     }
 

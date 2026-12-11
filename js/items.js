@@ -92,6 +92,12 @@
       streamerMode: false,
       reducedEffects: false,
       showHitboxes: false
+    },
+    credits: {
+      displayName: 'the_beta (Yusuf Başaran)',
+      handle: 'the_beta',
+      fullName: 'Yusuf Başaran',
+      url: 'https://github.com/yusuf-basaran/yig-ve-yik'
     }
   };
 

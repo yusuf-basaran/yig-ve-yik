@@ -691,6 +691,18 @@
       '</g>'
     ),
 
+    icon_signature: svgWrap(
+      48,
+      48,
+      '<g stroke="#1B1B2F" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">' +
+        '<circle cx="24" cy="24" r="19" fill="#FFD23F" />' +
+        '<polygon points="31,10 38,17 24,31 16,32 17,24" fill="#EE4266" stroke-width="3.5" />' +
+        '<polygon points="16,32 20,28 24,31" fill="#FFF8E7" stroke-width="2.5" />' +
+        '<circle cx="26" cy="22" r="2.2" fill="#FFF8E7" stroke-width="2" />' +
+        '<path d="M 11,36 Q 18,32 24,36 T 36,34" fill="none" stroke="#540D6E" stroke-width="3.5" />' +
+      '</g>'
+    ),
+
     // --- VIEWER NAME TAG ---
 
     viewer_tag: svgWrap(

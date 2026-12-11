@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>YIĞ &amp; YIK — 2D Fizik Kule Oyunu (Twitch, Kick &amp; TikTok Destekli)</title>
   <meta name="description" content="Sallanan tahta platformun üstüne saçma eşyalar yığ, hedef çizgisinde 3 saniye sabit kal! Tek başına oyna veya Twitch, Kick ve TikTok sohbetiyle canlı oyna, OBS'e şeffaf ekle." />
+  <meta name="author" content="the_beta (Yusuf Başaran)" />
   <meta name="theme-color" content="#540D6E" />
 
   <!-- Open Graph & Twitter Card -->
@@ -32,6 +33,7 @@
         <div id="loading-bar-fill" class="loading-bar-fill"></div>
       </div>
       <div id="loading-status-text">Çizimler hazırlanıyor...</div>
+      <div class="loading-credit">Geliştirici: <strong>the_beta (Yusuf Başaran)</strong></div>
     </div>
   </div>
 
@@ -96,6 +98,10 @@
             </button>
             <button type="button" id="btn-pause" class="hud-icon-btn obs-hide" title="Duraklat">Duraklat</button>
           </div>
+        </div>
+        <div id="creator-watermark" class="creator-watermark obs-hide" aria-label="Geliştirici İmzası">
+          <img id="watermark-sig-icon" alt="" />
+          <span id="watermark-credit-text">by the_beta (Yusuf Başaran)</span>
         </div>
       </header>
 
@@ -194,6 +200,13 @@
               <button type="button" id="btn-menu-fullscreen" class="comic-btn">Tam Ekran</button>
               <button type="button" id="btn-menu-settings" class="comic-btn">Ayarlar</button>
             </div>
+          </div>
+
+          <div class="menu-credit-row">
+            <a id="menu-credit-link" class="creator-badge" href="https://github.com/yusuf-basaran/yig-ve-yik" target="_blank" rel="noopener noreferrer">
+              <img id="menu-sig-icon" alt="İmza" />
+              <span id="menu-credit-text">Tasarım &amp; Kod: <strong>the_beta (Yusuf Başaran)</strong></span>
+            </a>
           </div>
         </div>
       </section>

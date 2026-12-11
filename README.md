@@ -36,3 +36,7 @@ Harici görsel, ses veya derleme adımı yoktur; tamamen HTML, CSS, vanilla Java
 - `tools/og-gorsel.html` — Sosyal medya / Discord paylaşımı için `1200×630` PNG (`og-image.png`) üreticisi.
 
 Derleme adımı olmadığı için tüm klasör olduğu gibi **Vercel**, **GitHub Pages** veya **itch.io** üzerine yüklenebilir.
+
+## Geliştirici
+
+Tasarım, çizimler ve kod: **the_beta (Yusuf Başaran)** — [github.com/yusuf-basaran/yig-ve-yik](https://github.com/yusuf-basaran/yig-ve-yik)
