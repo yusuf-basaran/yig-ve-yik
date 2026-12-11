@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="tr" class="game-root">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>YIĞ &amp; YIK — 2D Fizik Kule Oyunu (Twitch Chat &amp; OBS Destekli)</title>
+  <meta name="description" content="Sallanan tahta platformun üstüne saçma eşyalar yığ, hedef çizgisinde 3 saniye sabit kal! Tek başına oyna veya Twitch sohbetiyle canlı oyna ve OBS'e şeffaf ekle." />
+  <meta name="theme-color" content="#540D6E" />
+
+  <!-- Open Graph & Twitter Card -->
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="YIĞ &amp; YIK — 2D Fizik Kule Oyunu" />
+  <meta property="og:description" content="Saçma eşyaları sallanan platforma yığ, 3 saniye dengede tut! Mobil, masaüstü, Twitch Chat oylaması ve şeffaf OBS modu." />
+  <meta property="og:image" content="./og-image.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="YIĞ &amp; YIK — 2D Fizik Kule Oyunu" />
+  <meta name="twitter:description" content="Sallanan platformda kule kur! Twitch izleyicileri !1 !2 !3 ile eşya seçer, !ruzgar !deprem !agir ile sabote eder." />
+  <meta name="twitter:image" content="./og-image.png" />
+
+  <!-- Data URI SVG Favicon (No external files) -->
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cpolygon points='24,4 29.8,16.8 43,18.7 33.4,28 35.7,41 24,34.8 12.3,41 14.6,28 5,18.7 18.2,16.8' fill='%23FFD23F' stroke='%231B1B2F' stroke-width='4' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="game-page">
+  <!-- Loading Screen -->
+  <div id="loading-screen" class="loading-screen" role="status" aria-live="polite">
+    <div class="loading-card">
+      <h1>YIĞ &amp; YIK</h1>
+      <div class="loading-bar-track">
+        <div id="loading-bar-fill" class="loading-bar-fill"></div>
+      </div>
+      <div id="loading-status-text">Çizimler hazırlanıyor...</div>
+    </div>
+  </div>
+
+  <!-- Portrait Warning on Mobile -->
+  <div id="rotate-overlay" class="rotate-overlay hidden obs-hide" role="dialog" aria-modal="true" aria-labelledby="rotate-title">
+    <div class="rotate-card">
+      <svg class="rotate-svg" viewBox="0 0 80 80" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <rect x="22" y="10" width="36" height="60" rx="7" fill="#FFD23F" stroke="#1B1B2F" stroke-width="4" />
+        <rect x="27" y="17" width="26" height="42" rx="3" fill="#FFF8E7" stroke="#1B1B2F" stroke-width="3" />
+        <circle cx="40" cy="64" r="2.5" fill="#1B1B2F" />
+      </svg>
+      <h2 id="rotate-title" style="margin:0;">Telefonu Yatay Çevir</h2>
+      <p style="margin:0; font-weight:700; font-size:0.9rem;">En iyi 16:9 oyun ve dokunmatik kontrol deneyimi için cihazını yatay konuma getir.</p>
+      <button type="button" id="btn-ignore-rotate" class="comic-btn">Yine de Devam Et</button>
+    </div>
+  </div>
+
+  <!-- Centered 16:9 Responsive Viewport -->
+  <main id="game-viewport" class="game-viewport">
+    <div id="game-stage" class="game-stage">
+      <canvas id="game-canvas" width="1280" height="720"></canvas>
+
+      <!-- In-Game HUD -->
+      <header id="hud" class="hud hidden">
+        <div class="hud-top">
+          <div class="hud-group left">
+            <div class="hud-pill">
+              <div id="hud-hearts" class="hud-hearts" aria-label="Kalan Can"></div>
+            </div>
+            <div class="hud-pill">
+              <span id="hud-round" class="hud-round-badge">TUR 1</span>
+              <span>Skor: <strong id="hud-score">0</strong></span>
+              <span id="hud-best" class="hud-best-sub">En Yüksek: 0</span>
+            </div>
+            <div id="hud-seed-pill" class="hud-pill hud-seed-pill hidden"></div>
+          </div>
+
+          <div class="hud-group center">
+            <div class="hud-pill">
+              <img id="hud-timer-icon" class="hud-timer-icon" alt="Süre" />
+              <span id="hud-timer-text" class="hud-timer-text">2:30</span>
+            </div>
+            <div id="hud-modifiers" class="hud-modifiers"></div>
+            <div id="chat-status" class="chat-pill status-idle">
+              <span id="chat-status-dot" class="chat-dot"></span>
+              <span id="chat-status-text">Sohbet: Kapalı</span>
+            </div>
+          </div>
+
+          <div class="hud-group right">
+            <div class="hud-pill next-pill">
+              <span>Sıradaki:</span>
+              <img id="hud-next-img" class="hud-next-img" alt="Sıradaki Eşya" />
+              <strong id="hud-next-name">-</strong>
+            </div>
+            <button type="button" id="btn-sound" class="hud-icon-btn obs-hide" title="Ses Aç/Kapat" aria-label="Ses Aç veya Kapat">
+              <img id="btn-sound-icon" alt="Ses" />
+            </button>
+            <button type="button" id="btn-fullscreen" class="hud-icon-btn obs-hide" title="Tam Ekran">Tam Ekran</button>
+            <button type="button" id="btn-settings" class="hud-icon-btn obs-hide" title="Ayarlar" aria-label="Ayarlar">
+              <img id="btn-settings-icon" alt="Ayarlar" />
+            </button>
+            <button type="button" id="btn-pause" class="hud-icon-btn obs-hide" title="Duraklat">Duraklat</button>
+          </div>
+        </div>
+      </header>
+
+      <!-- Floating Toast -->
+      <div id="hud-toast" class="hud-toast hidden" role="status"></div>
+
+      <!-- Twitch Vote Panel -->
+      <aside id="vote-panel" class="vote-panel hidden" aria-label="Canlı Sohbet Oylaması">
+        <div class="vote-head">
+          <div class="vote-head-left">
+            <img id="vote-icon" alt="Oylama" />
+            <span>Sohbet Oylaması (!1 / !2 / !3)</span>
+          </div>
+          <span id="vote-timer-text">10s</span>
+        </div>
+        <div class="vote-timer-track">
+          <div id="vote-timer-fill" class="vote-timer-fill"></div>
+        </div>
+        <div id="vote-cards" class="vote-cards"></div>
+        <div class="sabotage-row">
+          <span id="sab-ruzgar" class="sab-chip ready">!ruzgar Hazır</span>
+          <span id="sab-deprem" class="sab-chip ready">!deprem Hazır</span>
+          <span id="sab-agir" class="sab-chip ready">!agir Hazır</span>
+        </div>
+      </aside>
+
+      <!-- Touch Controls (Mobile / Touch Devices) -->
+      <div id="touch-controls" class="touch-controls hidden obs-hide" aria-label="Dokunmatik Kontroller">
+        <div class="touch-cluster left-cluster">
+          <button type="button" id="touch-left" class="touch-btn">SOL</button>
+          <button type="button" id="touch-right" class="touch-btn">SAĞ</button>
+          <button type="button" id="touch-rot-l" class="touch-btn">Dön -</button>
+          <button type="button" id="touch-rot-r" class="touch-btn">Dön +</button>
+        </div>
+        <div class="touch-cluster">
+          <button type="button" id="touch-drop" class="touch-btn drop-btn">BIRAK</button>
+        </div>
+      </div>
+
+      <!-- Main Menu Overlay -->
+      <section id="menu-overlay" class="stage-overlay obs-hide" aria-labelledby="menu-heading">
+        <div class="modal-card">
+          <h1 id="menu-heading" style="position:absolute; left:-9999px;">YIĞ &amp; YIK</h1>
+          <img id="menu-logo" class="menu-logo-img" alt="YIĞ &amp; YIK Logosu" />
+
+          <div class="menu-stats-row">
+            <div class="stat-badge">
+              <img id="menu-trophy-icon" alt="Kupa" />
+              <span>Rekor: <strong id="menu-best-score">0</strong></span>
+            </div>
+            <div class="stat-badge" style="background: var(--c-teal-light);">
+              <img id="menu-star-icon" alt="Günlük" />
+              <span>Günlük (<span id="menu-daily-date">-</span>): <strong id="menu-daily-best">0</strong></span>
+            </div>
+          </div>
+
+          <div class="menu-actions-grid">
+            <button type="button" id="btn-play-normal" class="comic-btn accent-pink" style="justify-content:center; font-size:1rem;">Hemen Oyna</button>
+            <button type="button" id="btn-play-daily" class="comic-btn accent-green" style="justify-content:center; font-size:1rem;">Günlük Meydan Okuma</button>
+          </div>
+
+          <div class="chat-join-box">
+            <img id="menu-chat-icon" alt="Twitch Sohbet" />
+            <input id="twitch-channel-input" class="comic-input" type="text" placeholder="Twitch kanal adı (ör: elraenn)" maxlength="32" autocomplete="off" />
+            <button type="button" id="btn-play-chat" class="comic-btn active">Chat Modu Başlat</button>
+          </div>
+
+          <div class="menu-footer-row">
+            <span>Kontroller: Ok Tuşları / Fare (Sürükle), Q/E Döndür, Boşluk / Tık Bırak, F2 Hitbox</span>
+            <div class="btn-group">
+              <button type="button" id="btn-menu-fullscreen" class="comic-btn">Tam Ekran</button>
+              <button type="button" id="btn-menu-settings" class="comic-btn">Ayarlar</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Settings Overlay -->
+      <section id="settings-overlay" class="stage-overlay hidden obs-hide" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+        <div class="modal-card">
+          <div class="section-header" style="padding-bottom:8px;">
+            <h2 id="settings-title">Ayarlar</h2>
+            <button type="button" id="btn-settings-close" class="comic-btn active">Kapat</button>
+          </div>
+          <label class="setting-row">
+            <span>Ses Efektleri (Web Audio)</span>
+            <input id="set-sound" type="checkbox" checked />
+          </label>
+          <label class="setting-row">
+            <span>Yayıncı Modu (Büyük Arayüz)</span>
+            <input id="set-streamer" type="checkbox" />
+          </label>
+          <label class="setting-row">
+            <span>Düşük Efekt Modu (Yüksek FPS)</span>
+            <input id="set-lowfx" type="checkbox" />
+          </label>
+          <label class="setting-row">
+            <span>Hitbox Hata Ayıklama (F2)</span>
+            <input id="set-hitbox" type="checkbox" />
+          </label>
+          <label class="setting-row">
+            <span>Dokunmatik Kontroller</span>
+            <select id="set-touch">
+              <option value="auto">Otomatik (Mobil)</option>
+              <option value="on">Her Zaman Açık</option>
+              <option value="off">Kapalı</option>
+            </select>
+          </label>
+          <div class="chat-join-box">
+            <input id="set-channel" class="comic-input" type="text" placeholder="Twitch kanal adı" maxlength="32" />
+            <button type="button" id="btn-set-connect" class="comic-btn accent-green">Bağlan</button>
+            <button type="button" id="btn-set-disconnect" class="comic-btn">Kes</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Pause Overlay -->
+      <section id="pause-overlay" class="stage-overlay hidden obs-hide" role="dialog" aria-modal="true" aria-labelledby="pause-title">
+        <div class="modal-card" style="width:min(360px, 90%); text-align:center;">
+          <h2 id="pause-title" style="margin:0;">Oyun Duraklatıldı</h2>
+          <button type="button" id="btn-resume" class="comic-btn accent-green" style="justify-content:center;">Devam Et</button>
+          <button type="button" id="btn-restart" class="comic-btn active" style="justify-content:center;">Yeniden Başlat</button>
+          <button type="button" id="btn-pause-menu" class="comic-btn" style="justify-content:center;">Ana Menü</button>
+        </div>
+      </section>
+
+      <!-- End / Slow-Motion Replay Overlay -->
+      <section id="end-overlay" class="stage-overlay end-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="end-title">
+        <div class="modal-card">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+            <h2 id="end-title" style="margin:0; color:var(--c-pink-dark);">KULE ÇÖKTÜ!</h2>
+            <span id="end-replay-pill" class="topbar-badge">Yavaş Çekim Tekrar (5s)</span>
+          </div>
+          <p id="end-subtitle" style="margin:0; font-weight:700; font-size:0.9rem;"></p>
+          <div class="menu-stats-row" style="justify-content:flex-start;">
+            <div class="stat-badge"><span>Skor: <strong id="end-score">0</strong></span></div>
+            <div class="stat-badge" style="background:var(--c-teal-light);"><span>Tur: <strong id="end-round">1</strong></span></div>
+            <div class="stat-badge"><span>Rekor: <strong id="end-best">0</strong></span></div>
+          </div>
+          <div id="end-new-record" class="stat-badge hidden" style="background:var(--c-yellow);">
+            <img id="end-record-star" alt="Yeni Rekor" />
+            <span>YENİ REKOR!</span>
+          </div>
+          <div class="btn-group obs-hide">
+            <button type="button" id="btn-play-again" class="comic-btn accent-pink" style="flex:1; justify-content:center;">Tekrar Oyna</button>
+            <button type="button" id="btn-end-menu" class="comic-btn" style="flex:1; justify-content:center;">Ana Menü</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Low-FPS Auto Suggestion -->
+      <div id="low-fx-prompt" class="low-fx-prompt hidden obs-hide" role="status">
+        <span>Kare hızı düşük görünüyor. Düşük efekt modu açılsın mı?</span>
+        <button type="button" id="btn-enable-lowfx" class="comic-btn accent-green">Aç</button>
+        <button type="button" id="btn-dismiss-lowfx" class="comic-btn">Kapat</button>
+      </div>
+    </div>
+  </main>
+
+  <!-- Relative game scripts + local Matter.js with CDN fallback -->
+  <script src="js/items.js"></script>
+  <script src="js/art.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/physics.js"></script>
+  <script src="js/chat.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/game.js"></script>
+  <script>
+    (function () {
+      function bootGame() {
+        if (window.Matter && window.YigYik && window.YigYik.Game) {
+          window.YigYik.Game.boot();
+        } else {
+          var statusEl = document.getElementById('loading-status-text');
+          if (statusEl) {
+            statusEl.textContent = 'Fizik motoru yüklenemedi. Lütfen sayfayı yenileyin.';
+          }
+        }
+      }
+
+      function loadScript(src, onload, onerror) {
+        var s = document.createElement('script');
+        s.src = src;
+        s.onload = onload;
+        s.onerror = onerror;
+        document.body.appendChild(s);
+      }
+
+      if (window.Matter) {
+        bootGame();
+      } else {
+        loadScript(
+          'vendor/matter.min.js',
+          bootGame,
+          function () {
+            loadScript(
+              'https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.20.0/matter.min.js',
+              bootGame,
+              bootGame
+            );
+          }
+        );
+      }
+    })();
+  </script>
+</body>
+</html>

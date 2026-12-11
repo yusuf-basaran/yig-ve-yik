@@ -1,0 +1,780 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>YIĞ &amp; YIK — Sanat &amp; Varlık Önizleme (Aşama 0)</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cpolygon points='24,4 29.8,16.8 43,18.7 33.4,28 35.7,41 24,34.8 12.3,41 14.6,28 5,18.7 18.2,16.8' fill='%23FFD23F' stroke='%231B1B2F' stroke-width='4' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="preview-shell">
+    <!-- Top Bar -->
+    <header class="topbar">
+      <div class="topbar-title-wrap">
+        <span class="topbar-badge">Aşama 0 — Sadece Çizimler</span>
+        <h1>YIĞ &amp; YIK — Görsel Varlık Önizleme</h1>
+      </div>
+      <div id="asset-status" class="status-pill" aria-live="polite">
+        <span class="status-dot"></span>
+        <span id="asset-status-text">SVG varlıklar yükleniyor...</span>
+      </div>
+    </header>
+
+    <!-- 1. Logo Showcase -->
+    <section class="section-card" aria-labelledby="sec-logo">
+      <div class="section-header">
+        <div>
+          <h2 id="sec-logo">Logo &amp; Başlık Ekranı</h2>
+          <p class="section-sub">Hafif sallanan ana logo: kalın 4px #1B1B2F kontur, 3B gölge ve çevresinde istiflenmiş eşyalar.</p>
+        </div>
+      </div>
+      <div class="hero-logo-stage">
+        <img id="logo-preview" class="hero-logo-img" alt="YIĞ ve YIK Oyun Logosu" />
+      </div>
+    </section>
+
+    <!-- 2. Googly Eyes 4-State Comparison -->
+    <section class="section-card" aria-labelledby="sec-eyes">
+      <div class="section-header">
+        <div>
+          <h2 id="sec-eyes">Canvas Göz İfadeleri (4 Durum — Canlı Karşılaştırma)</h2>
+          <p class="section-sub">Her eşyanın üstüne dinamik çizilen gözler oyun durumuna göre anlık değişir.</p>
+        </div>
+      </div>
+      <div class="eyes-mood-grid" id="eyes-mood-grid"></div>
+    </section>
+
+    <!-- 3. 16 Items Grid -->
+    <section class="section-card" aria-labelledby="sec-items">
+      <div class="section-header">
+        <div>
+          <h2 id="sec-items">16 Eşya Izgarası &amp; Fizik Hitboxları</h2>
+          <p class="section-sub">Fare imlecini hareket ettirerek normal moddaki gözleri yönlendirin; F2 tuşu ile çarpışma şekillerini açın.</p>
+        </div>
+        <div class="btn-group" role="toolbar" aria-label="Göz durumu ve hitbox kontrolleri">
+          <button type="button" class="comic-btn active" data-mood="normal">Normal</button>
+          <button type="button" class="comic-btn" data-mood="falling">Korkmuş</button>
+          <button type="button" class="comic-btn" data-mood="dizzy">Sersem</button>
+          <button type="button" class="comic-btn" data-mood="happy">Mutlu</button>
+          <button type="button" class="comic-btn accent-teal" data-mood="compare4">4 Durum Yan Yana</button>
+          <button type="button" id="toggle-hitbox" class="comic-btn accent-teal" aria-pressed="false">Hitbox Göster (F2)</button>
+        </div>
+      </div>
+      <div class="items-grid" id="items-grid"></div>
+    </section>
+
+    <!-- 4. Platform & Background -->
+    <section class="two-col-grid">
+      <article class="section-card" aria-labelledby="sec-platform">
+        <div class="section-header">
+          <div>
+            <h2 id="sec-platform">Platform &amp; Hedef Çizgisi</h2>
+            <p class="section-sub">Sallanan tahta tabla, alt yay ayağı ve 3 sn sabit kalma hedef bayrağı.</p>
+          </div>
+          <button type="button" id="toggle-hold-demo" class="comic-btn accent-green">Sabit Tutma Çubuğu Testi</button>
+        </div>
+        <canvas id="platform-canvas" class="canvas-frame" width="520" height="320"></canvas>
+        <div class="sub-strip" id="platform-parts-strip"></div>
+      </article>
+
+      <article class="section-card" aria-labelledby="sec-bg">
+        <div class="section-header">
+          <div>
+            <h2 id="sec-bg">Arka Plan &amp; Gün Batımı Geçişi</h2>
+            <p class="section-sub">Çok katmanlı paralaks bulutlar, uzak/yakın şehir silüeti ve tur boyunca değişen gökyüzü.</p>
+          </div>
+        </div>
+        <canvas id="bg-canvas" class="canvas-frame" width="520" height="240"></canvas>
+        <div class="slider-row">
+          <label for="sunset-slider"><strong>Gündüz &rarr; Gün Batımı:</strong> <span id="sunset-pct">%0</span></label>
+          <input id="sunset-slider" type="range" min="0" max="100" value="0" />
+          <button type="button" id="toggle-sunset-auto" class="comic-btn">Otomatik Geçiş</button>
+        </div>
+        <div class="sunset-snapshots">
+          <div class="snapshot-box">
+            <canvas id="snap-day" width="240" height="120"></canvas>
+            <span>%0 Gündüz</span>
+          </div>
+          <div class="snapshot-box">
+            <canvas id="snap-afternoon" width="240" height="120"></canvas>
+            <span>%50 İkindi</span>
+          </div>
+          <div class="snapshot-box">
+            <canvas id="snap-sunset" width="240" height="120"></canvas>
+            <span>%100 Gün Batımı</span>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <!-- 5. UI Icons (10 Icons) -->
+    <section class="section-card" aria-labelledby="sec-icons">
+      <div class="section-header">
+        <div>
+          <h2 id="sec-icons">Arayüz İkonları (10 Özel SVG)</h2>
+          <p class="section-sub">Tamamı veri URI üzerinden yüklenen, harici dosya veya emoji içermeyen arayüz simgeleri.</p>
+        </div>
+      </div>
+      <div class="icons-grid" id="icons-grid"></div>
+    </section>
+
+    <!-- 6. Viewer Name Tags & FX Particles -->
+    <section class="two-col-grid">
+      <article class="section-card" aria-labelledby="sec-tags">
+        <div class="section-header">
+          <div>
+            <h2 id="sec-tags">İzleyici İsim Etiketi</h2>
+            <p class="section-sub">Eşyanın üstünde görünen dinamik etiketler (Normal ve Yayıncı Modu).</p>
+          </div>
+        </div>
+        <canvas id="viewer-tag-canvas" class="canvas-frame" width="520" height="230"></canvas>
+        <div class="sub-strip" id="viewer-tag-strip"></div>
+      </article>
+
+      <article class="section-card" aria-labelledby="sec-fx">
+        <div class="section-header">
+          <div>
+            <h2 id="sec-fx">Efekt Parçacıkları &amp; &ldquo;ÇÖKTÜ!&rdquo;</h2>
+            <p class="section-sub">Toz bulutu, yıldız patlaması, konfeti ve kule yıkılma grafiği.</p>
+          </div>
+        </div>
+        <div class="btn-group">
+          <button type="button" id="fx-btn-dust" class="comic-btn">Toz Patlat</button>
+          <button type="button" id="fx-btn-confetti" class="comic-btn accent-green">Konfeti Yağdır</button>
+          <button type="button" id="fx-btn-coktu" class="comic-btn accent-pink">ÇÖKTÜ! Göster</button>
+        </div>
+        <canvas id="fx-canvas" class="canvas-frame" width="520" height="210"></canvas>
+        <div class="fx-thumb-grid" id="fx-thumbs"></div>
+      </article>
+    </section>
+
+    <!-- 7. Color Palette -->
+    <section class="section-card" aria-labelledby="sec-palette">
+      <div class="section-header">
+        <div>
+          <h2 id="sec-palette">Renk Paleti (Merkezi Config)</h2>
+          <p class="section-sub">YigYik.CONFIG.palette içinde tanımlı ana çizim renkleri.</p>
+        </div>
+      </div>
+      <div class="palette-grid" id="palette-grid"></div>
+    </section>
+  </main>
+
+  <script src="js/items.js"></script>
+  <script src="js/art.js"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      var YigYik = window.YigYik;
+      var Art = YigYik.Art;
+      var CONFIG = YigYik.CONFIG;
+      var P = CONFIG.palette;
+
+      var state = {
+        mood: 'normal',
+        showHitboxes: false,
+        lookX: 0.25,
+        lookY: 0.15,
+        holdDemoActive: false,
+        sunsetAuto: false,
+        sunsetProgress: 0,
+        particles: [],
+        coktuTimer: 0
+      };
+
+      // Status elements
+      var statusPill = document.getElementById('asset-status');
+      var statusText = document.getElementById('asset-status-text');
+
+      // Populate Palette Swatches
+      function buildPalette() {
+        var paletteList = [
+          { name: 'Sarı', hex: P.yellow },
+          { name: 'Pembe-Kırmızı', hex: P.pink },
+          { name: 'Turkuaz', hex: P.teal },
+          { name: 'Yeşil', hex: P.green },
+          { name: 'Mor', hex: P.purple },
+          { name: 'Krem', hex: P.cream },
+          { name: 'Koyu Gri (Kontur)', hex: P.ink },
+          { name: 'Gökyüzü Mavisi', hex: P.skyDayTop }
+        ];
+        var grid = document.getElementById('palette-grid');
+        paletteList.forEach(function (sw) {
+          var card = document.createElement('div');
+          card.className = 'swatch-card';
+          card.innerHTML =
+            '<span class="swatch-dot" style="background:' + sw.hex + '"></span>' +
+            '<div class="swatch-info"><strong>' + sw.name + '</strong><code>' + sw.hex + '</code></div>';
+          grid.appendChild(card);
+        });
+      }
+
+      // Build 4-State Eye Mood Cards
+      var moodCanvases = [];
+      function buildMoodCards() {
+        var defs = [
+          { mood: 'normal', title: 'Normal (Bakan)', desc: 'Fareye/hedefe bakan canlı gözler, ara sıra kırpma.', sample: 'duck' },
+          { mood: 'falling', title: 'Düşerken (Korkmuş)', desc: 'İrileşen gözler, titreyen bebekler, ter damlası ve şaşkın ağız.', sample: 'teapot' },
+          { mood: 'dizzy', title: 'Yıkılırken (Sersem)', desc: 'Dönen spiraller ve baş üstünde dönen yıldızlar.', sample: 'watermelon' },
+          { mood: 'happy', title: 'Başarıda (Mutlu)', desc: 'Mutlu yay gözler, pembe yanaklar ve zafer gülümsemesi.', sample: 'cat' }
+        ];
+        var container = document.getElementById('eyes-mood-grid');
+        defs.forEach(function (d) {
+          var card = document.createElement('div');
+          card.className = 'mood-card';
+
+          var canvas = document.createElement('canvas');
+          canvas.width = 210;
+          canvas.height = 175;
+          card.appendChild(canvas);
+
+          var title = document.createElement('div');
+          title.className = 'mood-card-title';
+          title.textContent = d.title;
+          card.appendChild(title);
+
+          var desc = document.createElement('div');
+          desc.className = 'mood-card-desc';
+          desc.textContent = d.desc;
+          card.appendChild(desc);
+
+          container.appendChild(card);
+          moodCanvases.push({
+            mood: d.mood,
+            canvas: canvas,
+            ctx: canvas.getContext('2d'),
+            sampleItem: YigYik.ITEM_MAP[d.sample]
+          });
+        });
+      }
+
+      // Build 16 Item Cards
+      var itemCards = [];
+      function buildItemGrid() {
+        var grid = document.getElementById('items-grid');
+        YigYik.ITEMS.forEach(function (item) {
+          var card = document.createElement('article');
+          card.className = 'item-card';
+
+          var stage = document.createElement('div');
+          stage.className = 'item-stage';
+
+          var canvas = document.createElement('canvas');
+          canvas.width = 230;
+          canvas.height = 170;
+          stage.appendChild(canvas);
+          card.appendChild(stage);
+
+          var meta = document.createElement('div');
+          meta.className = 'item-meta';
+
+          var titleRow = document.createElement('div');
+          titleRow.className = 'item-title-row';
+          var nameEl = document.createElement('span');
+          nameEl.className = 'item-name';
+          nameEl.textContent = item.name;
+          var dimsEl = document.createElement('span');
+          dimsEl.className = 'item-dims';
+          dimsEl.textContent = item.width + 'x' + item.height + 'px';
+          titleRow.appendChild(nameEl);
+          titleRow.appendChild(dimsEl);
+          meta.appendChild(titleRow);
+
+          var tags = document.createElement('div');
+          tags.className = 'tag-row';
+          var wPill = document.createElement('span');
+          wPill.className = 'mini-pill';
+          wPill.textContent = item.weightLabel;
+          var tPill = document.createElement('span');
+          tPill.className = 'mini-pill trait';
+          tPill.textContent = item.traitLabel;
+          var hPill = document.createElement('span');
+          hPill.className = 'mini-pill hitbox';
+          hPill.textContent = item.hitbox.type === 'compound' ? 'birleşik (' + item.hitbox.parts.length + ')' : item.hitbox.type;
+          tags.appendChild(wPill);
+          tags.appendChild(tPill);
+          tags.appendChild(hPill);
+          meta.appendChild(tags);
+
+          card.appendChild(meta);
+          grid.appendChild(card);
+
+          itemCards.push({
+            item: item,
+            canvas: canvas,
+            ctx: canvas.getContext('2d')
+          });
+        });
+      }
+
+      // Build UI Icons Grid
+      function buildIconsGrid() {
+        var iconDefs = [
+          { key: 'icon_heart', label: 'Can (Dolu)' },
+          { key: 'icon_heart_empty', label: 'Can (Boş)' },
+          { key: 'icon_timer', label: 'Kronometre' },
+          { key: 'icon_chat', label: 'Sohbet Balonu' },
+          { key: 'icon_trophy', label: 'Kupa' },
+          { key: 'icon_vote', label: 'Oy Çubuğu' },
+          { key: 'icon_sound_on', label: 'Ses Açık' },
+          { key: 'icon_sound_off', label: 'Ses Kapalı' },
+          { key: 'icon_settings', label: 'Ayar Dişlisi' },
+          { key: 'icon_star', label: 'Yıldız' }
+        ];
+        var grid = document.getElementById('icons-grid');
+        iconDefs.forEach(function (def) {
+          var tile = document.createElement('div');
+          tile.className = 'icon-tile';
+          var img = document.createElement('img');
+          img.src = Art.dataUris[def.key];
+          img.alt = def.label;
+          var span = document.createElement('span');
+          span.textContent = def.label;
+          tile.appendChild(img);
+          tile.appendChild(span);
+          grid.appendChild(tile);
+        });
+      }
+
+      // Build Static Sub-Thumbnails (Platform parts, Viewer Tag raw SVG, FX thumbs)
+      function buildStaticThumbnails() {
+        var platStrip = document.getElementById('platform-parts-strip');
+        [
+          { key: 'platform_plank', label: 'Platform Tablası' },
+          { key: 'platform_base', label: 'Yaylı Denge Ayağı' },
+          { key: 'target_flag', label: 'Hedef Bayrağı' }
+        ].forEach(function (entry) {
+          var box = document.createElement('div');
+          box.className = 'sub-thumb';
+          var img = document.createElement('img');
+          img.src = Art.dataUris[entry.key];
+          img.alt = entry.label;
+          var span = document.createElement('span');
+          span.textContent = entry.label;
+          box.appendChild(img);
+          box.appendChild(span);
+          platStrip.appendChild(box);
+        });
+
+        var tagStrip = document.getElementById('viewer-tag-strip');
+        var tagThumb = document.createElement('div');
+        tagThumb.className = 'sub-thumb';
+        var tagImg = document.createElement('img');
+        tagImg.src = Art.dataUris.viewer_tag;
+        tagImg.alt = 'Ham İzleyici Etiketi SVG';
+        var tagLabel = document.createElement('span');
+        tagLabel.textContent = 'Temel Etiket SVG (Canvas üzerinde dinamik metinle genişler)';
+        tagThumb.appendChild(tagImg);
+        tagThumb.appendChild(tagLabel);
+        tagStrip.appendChild(tagThumb);
+
+        var fxStrip = document.getElementById('fx-thumbs');
+        [
+          { key: 'fx_dust', label: 'Toz Bulutu' },
+          { key: 'fx_starburst', label: 'Yıldız Patlaması' },
+          { key: 'fx_confetti_yellow', label: 'Konfeti (Sarı)' },
+          { key: 'fx_confetti_pink', label: 'Konfeti (Pembe)' },
+          { key: 'fx_confetti_teal', label: 'Konfeti (Turkuaz)' },
+          { key: 'fx_confetti_green', label: 'Konfeti (Yeşil)' },
+          { key: 'fx_coktu', label: 'ÇÖKTÜ! Grafiği', cls: 'coktu' }
+        ].forEach(function (entry) {
+          var box = document.createElement('div');
+          box.className = 'fx-pill-box' + (entry.cls ? ' ' + entry.cls : '');
+          var img = document.createElement('img');
+          img.src = Art.dataUris[entry.key];
+          img.alt = entry.label;
+          var span = document.createElement('span');
+          span.textContent = entry.label;
+          box.appendChild(img);
+          box.appendChild(span);
+          fxStrip.appendChild(box);
+        });
+      }
+
+      // Draw static background snapshots (0%, 50%, 100%)
+      function drawBackgroundSnapshots() {
+        var snaps = [
+          { id: 'snap-day', p: 0 },
+          { id: 'snap-afternoon', p: 0.5 },
+          { id: 'snap-sunset', p: 1.0 }
+        ];
+        snaps.forEach(function (s) {
+          var c = document.getElementById(s.id);
+          var ctx = c.getContext('2d');
+          Art.drawBackground(ctx, c.width, c.height, s.p, 3.2);
+        });
+      }
+
+      // FX Particle spawning for interactive preview
+      function spawnDustBurst() {
+        for (var i = 0; i < 10; i++) {
+          var ang = (Math.PI * 2 * i) / 10 + Math.random() * 0.3;
+          var spd = 55 + Math.random() * 85;
+          state.particles.push({
+            kind: i % 3 === 0 ? 'fx_starburst' : 'fx_dust',
+            x: 260,
+            y: 120,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd - 20,
+            rot: Math.random() * Math.PI * 2,
+            vr: (Math.random() - 0.5) * 4,
+            scale: 0.45 + Math.random() * 0.4,
+            life: 0,
+            maxLife: 0.9 + Math.random() * 0.4
+          });
+        }
+      }
+
+      function spawnConfetti() {
+        var keys = ['fx_confetti_yellow', 'fx_confetti_pink', 'fx_confetti_teal', 'fx_confetti_green'];
+        for (var i = 0; i < 24; i++) {
+          state.particles.push({
+            kind: keys[i % keys.length],
+            x: 60 + Math.random() * 400,
+            y: -10 - Math.random() * 30,
+            vx: (Math.random() - 0.5) * 90,
+            vy: 85 + Math.random() * 110,
+            rot: Math.random() * Math.PI * 2,
+            vr: (Math.random() - 0.5) * 7,
+            scale: 0.75 + Math.random() * 0.45,
+            life: 0,
+            maxLife: 1.9 + Math.random() * 0.5
+          });
+        }
+      }
+
+      function triggerCoktu() {
+        state.coktuTimer = 2.2;
+        spawnDustBurst();
+      }
+
+      // Render loop frames
+      var lastTs = performance.now();
+      function renderFrame(now) {
+        var dt = Math.min(0.05, (now - lastTs) / 1000);
+        lastTs = now;
+        var t = now / 1000;
+        var blink = (t % 4.2) > 4.06;
+
+        // 1. Render 4-State Mood Strip
+        moodCanvases.forEach(function (mc) {
+          var ctx = mc.ctx;
+          var cw = mc.canvas.width;
+          var ch = mc.canvas.height;
+          ctx.clearRect(0, 0, cw, ch);
+
+          // Subtle background grid accent
+          ctx.fillStyle = P.skyBottom || P.skyDayBottom;
+          ctx.fillRect(0, 0, cw, ch);
+
+          // Upper close-up eye box
+          var fakeEyeItem = {
+            eyes: {
+              left: { x: cw * 0.5 - 24, y: 42, r: 17 },
+              right: { x: cw * 0.5 + 24, y: 42, r: 17 },
+              mouthOffsetY: 26
+            }
+          };
+          Art.drawGooglyEyes(ctx, fakeEyeItem, mc.mood, {
+            time: t,
+            lookX: state.lookX,
+            lookY: state.lookY,
+            blink: blink,
+            scale: 1
+          });
+
+          // Divider
+          ctx.strokeStyle = P.creamDark;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(16, 86);
+          ctx.lineTo(cw - 16, 86);
+          ctx.stroke();
+
+          // Live sample item underneath
+          var sample = mc.sampleItem;
+          var fitScale = Math.min(1, 76 / sample.height, 140 / sample.width);
+          ctx.save();
+          ctx.translate(cw * 0.5, 130);
+          ctx.scale(fitScale, fitScale);
+          Art.drawItemSprite(ctx, sample, 0, 0, Math.sin(t * 1.8) * 0.05, mc.mood, {
+            time: t,
+            lookX: state.lookX,
+            lookY: state.lookY,
+            blink: blink
+          });
+          ctx.restore();
+        });
+
+        // 2. Render 16 Item Cards
+        itemCards.forEach(function (ic) {
+          var ctx = ic.ctx;
+          var item = ic.item;
+          var cw = ic.canvas.width;
+          var ch = ic.canvas.height;
+          ctx.clearRect(0, 0, cw, ch);
+
+          if (state.mood === 'compare4') {
+            var moods = ['normal', 'falling', 'dizzy', 'happy'];
+            var labels = ['Normal', 'Korkmuş', 'Sersem', 'Mutlu'];
+            var halfW = cw * 0.5;
+            var halfH = ch * 0.5;
+            var qScale = Math.min((halfW - 14) / item.width, (halfH - 22) / item.height, 0.85);
+
+            // Crosshair dividers
+            ctx.strokeStyle = P.creamDark;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(halfW, 4);
+            ctx.lineTo(halfW, ch - 4);
+            ctx.moveTo(4, halfH);
+            ctx.lineTo(cw - 4, halfH);
+            ctx.stroke();
+
+            for (var q = 0; q < 4; q++) {
+              var col = q % 2;
+              var row = Math.floor(q / 2);
+              var qx = col * halfW + halfW * 0.5;
+              var qy = row * halfH + halfH * 0.5 + 5;
+
+              ctx.save();
+              ctx.translate(qx, qy);
+              ctx.scale(qScale, qScale);
+              Art.drawItemSprite(ctx, item, 0, 0, 0, moods[q], {
+                time: t,
+                lookX: state.lookX,
+                lookY: state.lookY,
+                blink: blink
+              });
+              if (state.showHitboxes) {
+                Art.drawHitboxDebug(ctx, item, 0, 0, 0);
+              }
+              ctx.restore();
+
+              ctx.font = '800 10px "Trebuchet MS", sans-serif';
+              ctx.fillStyle = P.ink;
+              ctx.textAlign = 'center';
+              ctx.fillText(labels[q], col * halfW + halfW * 0.5, row * halfH + 12);
+            }
+          } else {
+            var padScale = Math.min((cw - 24) / item.width, (ch - 22) / item.height, 1.35);
+            ctx.save();
+            ctx.translate(cw * 0.5, ch * 0.5);
+            ctx.scale(padScale, padScale);
+            Art.drawItemSprite(ctx, item, 0, 0, 0, state.mood, {
+              time: t,
+              lookX: state.lookX,
+              lookY: state.lookY,
+              blink: blink
+            });
+            if (state.showHitboxes) {
+              Art.drawHitboxDebug(ctx, item, 0, 0, 0);
+            }
+            ctx.restore();
+          }
+        });
+
+        // 3. Render Platform & Target Line Canvas
+        var platCanvas = document.getElementById('platform-canvas');
+        var pCtx = platCanvas.getContext('2d');
+        Art.drawBackground(pCtx, platCanvas.width, platCanvas.height, 0.12, t);
+        var holdP = state.holdDemoActive ? ((t * 0.35) % 1.15) : 0;
+        Art.drawTargetLine(pCtx, 68, platCanvas.width, Math.min(1, holdP), t);
+
+        var baseImg = Art.images.platform_base;
+        var plankImg = Art.images.platform_plank;
+        var swayAngle = Math.sin(t * 1.4) * 0.065;
+        if (baseImg) {
+          pCtx.drawImage(baseImg, platCanvas.width * 0.5 - 70, 214, 140, 96);
+        }
+        if (plankImg) {
+          pCtx.save();
+          pCtx.translate(platCanvas.width * 0.5, 224);
+          pCtx.rotate(swayAngle);
+          pCtx.drawImage(plankImg, -170, -24, 340, 44);
+          // Sample stacked items balancing gently on plank
+          var duck = YigYik.ITEM_MAP.duck;
+          var brick = YigYik.ITEM_MAP.brick;
+          Art.drawItemSprite(pCtx, brick, -52, -33, 0, holdP > 0.1 ? 'happy' : 'normal', { time: t, lookX: 0.3, lookY: -0.3, blink: blink });
+          Art.drawItemSprite(pCtx, duck, 44, -46, swayAngle * 0.5, holdP > 0.1 ? 'happy' : 'normal', { time: t, lookX: -0.3, lookY: -0.2, blink: blink });
+          pCtx.restore();
+        }
+
+        // 4. Render Interactive Background & Sunset Canvas
+        if (state.sunsetAuto) {
+          state.sunsetProgress = (Math.sin(t * 0.65 - Math.PI * 0.5) * 0.5 + 0.5);
+          var pct = Math.round(state.sunsetProgress * 100);
+          document.getElementById('sunset-slider').value = String(pct);
+          document.getElementById('sunset-pct').textContent = '%' + pct;
+        }
+        var bgCanvas = document.getElementById('bg-canvas');
+        var bCtx = bgCanvas.getContext('2d');
+        Art.drawBackground(bCtx, bgCanvas.width, bgCanvas.height, state.sunsetProgress, t);
+
+        // 5. Render Viewer Name Tag Canvas
+        var tagCanvas = document.getElementById('viewer-tag-canvas');
+        var tCtx = tagCanvas.getContext('2d');
+        Art.drawBackground(tCtx, tagCanvas.width, tagCanvas.height, 0.08, t);
+
+        var brickItem = YigYik.ITEM_MAP.brick;
+        var duckItem = YigYik.ITEM_MAP.duck;
+        var simitItem = YigYik.ITEM_MAP.simit;
+
+        Art.drawItemSprite(tCtx, brickItem, 92, 160, 0, 'normal', { time: t, lookX: state.lookX, lookY: state.lookY });
+        Art.drawViewerTag(tCtx, 92, 128, '@MertCan_TV', { streamerMode: false });
+
+        Art.drawItemSprite(tCtx, duckItem, 232, 152, Math.sin(t * 2) * 0.04, 'happy', { time: t });
+        Art.drawViewerTag(tCtx, 232, 108, '@KuleAvcisi', { streamerMode: false });
+
+        Art.drawItemSprite(tCtx, simitItem, 392, 150, 0, 'normal', { time: t, lookX: state.lookX, lookY: state.lookY });
+        Art.drawViewerTag(tCtx, 392, 104, '@PixelKedi (Yayıncı)', { streamerMode: true });
+
+        // 6. Render FX Particles & "ÇÖKTÜ!" Canvas
+        var fxCanvas = document.getElementById('fx-canvas');
+        var fCtx = fxCanvas.getContext('2d');
+        Art.drawBackground(fCtx, fxCanvas.width, fxCanvas.height, 0.3, t);
+
+        for (var i = state.particles.length - 1; i >= 0; i--) {
+          var pt = state.particles[i];
+          pt.life += dt;
+          if (pt.life >= pt.maxLife) {
+            state.particles.splice(i, 1);
+            continue;
+          }
+          pt.x += pt.vx * dt;
+          pt.y += pt.vy * dt;
+          if (pt.kind.indexOf('confetti') !== -1) {
+            pt.vy += 45 * dt;
+          }
+          pt.rot += pt.vr * dt;
+          var alpha = Math.max(0, 1 - pt.life / pt.maxLife);
+          var pImg = Art.images[pt.kind];
+          if (pImg) {
+            fCtx.save();
+            fCtx.globalAlpha = alpha;
+            fCtx.translate(pt.x, pt.y);
+            fCtx.rotate(pt.rot);
+            var pw = pImg.width * pt.scale;
+            var ph = pImg.height * pt.scale;
+            fCtx.drawImage(pImg, -pw * 0.5, -ph * 0.5, pw, ph);
+            fCtx.restore();
+          }
+        }
+
+        if (state.coktuTimer > 0) {
+          state.coktuTimer = Math.max(0, state.coktuTimer - dt);
+          var coktuImg = Art.images.fx_coktu;
+          if (coktuImg) {
+            var pop = state.coktuTimer > 1.9 ? 1.12 : 1.0;
+            var shakeX = state.coktuTimer > 1.7 ? (Math.random() - 0.5) * 6 : 0;
+            var shakeY = state.coktuTimer > 1.7 ? (Math.random() - 0.5) * 6 : 0;
+            var cw0 = 330 * pop;
+            var ch0 = 123 * pop;
+            fCtx.save();
+            fCtx.globalAlpha = Math.min(1, state.coktuTimer * 2.2);
+            fCtx.drawImage(coktuImg, fxCanvas.width * 0.5 - cw0 * 0.5 + shakeX, fxCanvas.height * 0.5 - ch0 * 0.5 + shakeY, cw0, ch0);
+            fCtx.restore();
+          }
+        } else if (state.particles.length === 0) {
+          fCtx.save();
+          fCtx.font = '800 14px "Trebuchet MS", sans-serif';
+          fCtx.fillStyle = P.ink;
+          fCtx.textAlign = 'center';
+          fCtx.fillText('Yukarıdaki efekt düğmelerinden birine tıklayın', fxCanvas.width * 0.5, 44);
+          fCtx.restore();
+        }
+
+        requestAnimationFrame(renderFrame);
+      }
+
+      // Wire Controls
+      function wireEvents() {
+        var moodBtns = document.querySelectorAll('[data-mood]');
+        moodBtns.forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            state.mood = btn.getAttribute('data-mood');
+            moodBtns.forEach(function (b) {
+              b.classList.toggle('active', b === btn);
+            });
+          });
+        });
+
+        var hbBtn = document.getElementById('toggle-hitbox');
+        function setHitbox(val) {
+          state.showHitboxes = val;
+          hbBtn.classList.toggle('active', val);
+          hbBtn.setAttribute('aria-pressed', val ? 'true' : 'false');
+        }
+        hbBtn.addEventListener('click', function () {
+          setHitbox(!state.showHitboxes);
+        });
+        window.addEventListener('keydown', function (ev) {
+          if (ev.key === 'F2') {
+            ev.preventDefault();
+            setHitbox(!state.showHitboxes);
+          }
+        });
+
+        window.addEventListener('mousemove', function (ev) {
+          state.lookX = ((ev.clientX / Math.max(1, window.innerWidth)) - 0.5) * 2;
+          state.lookY = ((ev.clientY / Math.max(1, window.innerHeight)) - 0.5) * 2;
+        });
+
+        var holdBtn = document.getElementById('toggle-hold-demo');
+        holdBtn.addEventListener('click', function () {
+          state.holdDemoActive = !state.holdDemoActive;
+          holdBtn.classList.toggle('active', state.holdDemoActive);
+        });
+
+        var slider = document.getElementById('sunset-slider');
+        var pctLabel = document.getElementById('sunset-pct');
+        var autoBtn = document.getElementById('toggle-sunset-auto');
+        slider.addEventListener('input', function () {
+          state.sunsetAuto = false;
+          autoBtn.classList.remove('active');
+          var val = Number(slider.value);
+          state.sunsetProgress = val / 100;
+          pctLabel.textContent = '%' + val;
+        });
+        autoBtn.addEventListener('click', function () {
+          state.sunsetAuto = !state.sunsetAuto;
+          autoBtn.classList.toggle('active', state.sunsetAuto);
+        });
+
+        document.getElementById('fx-btn-dust').addEventListener('click', spawnDustBurst);
+        document.getElementById('fx-btn-confetti').addEventListener('click', spawnConfetti);
+        document.getElementById('fx-btn-coktu').addEventListener('click', triggerCoktu);
+      }
+
+      // Boot
+      buildPalette();
+      buildMoodCards();
+      buildItemGrid();
+      wireEvents();
+
+      Art.loadAll()
+        .then(function () {
+          var total = Art.getTotalCount();
+          statusPill.classList.add('ready');
+          statusText.textContent = total + ' / ' + total + ' SVG yüklendi — 0 hata';
+
+          document.getElementById('logo-preview').src = Art.dataUris.logo;
+          buildIconsGrid();
+          buildStaticThumbnails();
+          drawBackgroundSnapshots();
+
+          // Initial burst so FX canvas looks lively right on load
+          triggerCoktu();
+          requestAnimationFrame(renderFrame);
+        })
+        .catch(function (err) {
+          statusPill.classList.add('error');
+          statusText.textContent = 'Hata: ' + err.message;
+          console.error(err);
+        });
+    })();
+  </script>
+</body>
+</html>

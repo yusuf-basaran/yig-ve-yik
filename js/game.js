@@ -1,0 +1,1236 @@
+(function (global) {
+  'use strict';
+
+  var YigYik = (global.YigYik = global.YigYik || {});
+  var CONFIG = YigYik.CONFIG;
+  var Art = YigYik.Art;
+  var Audio = YigYik.Audio;
+  var Storage = YigYik.Storage;
+  var RNG = YigYik.RNG;
+
+  var LOGICAL_W = CONFIG.physics.worldWidth; // 1280
+  var LOGICAL_H = CONFIG.physics.worldHeight; // 720
+  var FIXED_DT = 1000 / (CONFIG.physics.fixedStepHz || 60);
+
+  function clamp(v, min, max) {
+    return v < min ? min : v > max ? max : v;
+  }
+
+  function GameController() {
+    var canvas = document.getElementById('game-canvas');
+    var stage = document.getElementById('game-stage');
+    var ctx = canvas ? canvas.getContext('2d') : null;
+
+    var params = new URLSearchParams(global.location.search || '');
+    var isObsMode = params.get('obs') === '1';
+    var urlChannel = YigYik.Chat.sanitizeChannel(params.get('channel') || '');
+    var urlSeed = (params.get('seed') || '').trim();
+
+    var isTouchDevice =
+      'ontouchstart' in global ||
+      (global.navigator && global.navigator.maxTouchPoints > 0) ||
+      (global.matchMedia && global.matchMedia('(pointer: coarse)').matches);
+
+    var settings = {
+      sound: Audio.isEnabled(),
+      streamerMode: isObsMode || Storage.get('streamerMode', '0') === '1',
+      lowFx: Storage.get('lowFx', '0') === '1',
+      showHitboxes: false,
+      touchMode: Storage.get('touchMode', 'auto'),
+      channel: urlChannel || Storage.get('channel', '')
+    };
+
+    var gameState = 'menu'; // 'menu' | 'playing' | 'paused' | 'roundWin' | 'gameOver'
+    var playMode = 'normal'; // 'normal' | 'daily' | 'chat' | 'seeded'
+    var activeSeed = '';
+    var activeRng = null;
+
+    var round = 1;
+    var score = 0;
+    var lives = CONFIG.gameplay.maxLives;
+    var roundTimeLeft = CONFIG.gameplay.roundDurationSec;
+    var holdTimer = 0;
+    var lastHoldBeepSec = 0;
+    var celebrationTimer = 0;
+    var totalElapsed = 0;
+
+    var bestScore = Number(Storage.get('bestScore', '0')) || 0;
+    var todaySeed = RNG.getTodaySeed();
+    var dailyBest = Number(Storage.get('dailyBest_' + todaySeed, '0')) || 0;
+
+    var dropperX = LOGICAL_W * 0.5;
+    var dropperAngle = 0;
+    var dropCooldown = 0;
+    var currentQueueEntry = null;
+    var nextQueueEntry = null;
+    var chatQueue = [];
+
+    // Difficulty & Sabotage modifiers
+    var windTimer = 0;
+    var windForce = 0;
+    var sabotageWindTimer = 0;
+    var sabotageWindForce = 0;
+    var sabotageQuakeTimer = 0;
+    var heavySabotageQueue = [];
+
+    // Input flags
+    var keys = Object.create(null);
+    var touchState = { left: false, right: false, rotDir: 0 };
+    var pointer = {
+      down: false,
+      startX: 0,
+      startY: 0,
+      moved: false,
+      lookX: 0,
+      lookY: 0.2
+    };
+
+    var ignoreRotatePrompt = false;
+    var pausedByPortrait = false;
+    var currentScale = 1;
+    var currentDpr = 1;
+
+    // Particles & "ÇÖKTÜ!" pop
+    var particles = [];
+    var coktuTimer = 0;
+    var replayFrames = [];
+    var replayIndex = 0;
+    var replaySpeedAccum = 0;
+    var obsAutoRestartTimer = 0;
+
+    // FPS monitoring for Low-FX auto-suggestion
+    var fpsAccumFrames = 0;
+    var fpsAccumMs = 0;
+    var lowFpsWindows = 0;
+    var lowFxSuggested = false;
+
+    var physics = null;
+    var chat = null;
+    var ui = null;
+
+    function getBestForMode() {
+      if (playMode === 'daily') return dailyBest;
+      return bestScore;
+    }
+
+    function saveBestIfNeeded() {
+      var isNew = false;
+      if (score > bestScore) {
+        bestScore = score;
+        Storage.set('bestScore', bestScore);
+        isNew = true;
+      }
+      if (playMode === 'daily' && score > dailyBest) {
+        dailyBest = score;
+        Storage.set('dailyBest_' + todaySeed, dailyBest);
+        isNew = true;
+      }
+      return isNew;
+    }
+
+    function getTargetLineY() {
+      return Math.max(
+        CONFIG.gameplay.targetLineMinY,
+        CONFIG.gameplay.targetLineBaseY - (round - 1) * 18
+      );
+    }
+
+    function pickItemForRound() {
+      var list = YigYik.ITEMS;
+      // From round 2+, slightly increase chance of heavier/challenging pieces
+      var pool = list;
+      if (round >= 2 && activeRng.next() < Math.min(0.45, (round - 1) * 0.14)) {
+        pool = list.filter(function (it) {
+          return it.physics.density >= 0.0022 || it.id === 'chair' || it.id === 'cactus' || it.id === 'banana';
+        });
+      }
+      var picked = activeRng.pick(pool) || list[0];
+      return { item: picked, viewerName: '', isHeavySabotage: false };
+    }
+
+    function pullNextQueueEntry() {
+      if (heavySabotageQueue.length > 0) {
+        return heavySabotageQueue.shift();
+      }
+      if (playMode === 'chat' && chatQueue.length > 0) {
+        return chatQueue.shift();
+      }
+      return pickItemForRound();
+    }
+
+    function advanceItemQueue() {
+      if (!nextQueueEntry) {
+        nextQueueEntry = pullNextQueueEntry();
+      }
+      currentQueueEntry = nextQueueEntry;
+      nextQueueEntry = pullNextQueueEntry();
+      dropperAngle = 0;
+    }
+
+    function isFullscreenSupported() {
+      var el = document.documentElement;
+      return !!(
+        el &&
+        (el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen) &&
+        (document.fullscreenEnabled !== false)
+      );
+    }
+
+    function toggleFullscreen() {
+      if (!isFullscreenSupported()) return;
+      var doc = document;
+      var fsEl = doc.fullscreenElement || doc.webkitFullscreenElement;
+      try {
+        if (!fsEl) {
+          var target = doc.documentElement;
+          if (target.requestFullscreen) target.requestFullscreen();
+          else if (target.webkitRequestFullscreen) target.webkitRequestFullscreen();
+        } else {
+          if (doc.exitFullscreen) doc.exitFullscreen();
+          else if (doc.webkitExitFullscreen) doc.webkitExitFullscreen();
+        }
+      } catch (err) {
+        // Ignore fullscreen rejection
+      }
+    }
+
+    function updateTouchVisibility() {
+      var show = false;
+      if (!isObsMode && gameState === 'playing') {
+        if (settings.touchMode === 'on') show = true;
+        else if (settings.touchMode === 'off') show = false;
+        else show = isTouchDevice;
+      }
+      ui.setTouchVisible(show);
+    }
+
+    function resizeViewport() {
+      if (!stage || !canvas) return;
+      var vw = Math.max(320, global.innerWidth || 1280);
+      var vh = Math.max(240, global.innerHeight || 720);
+
+      currentScale = Math.min(vw / LOGICAL_W, vh / LOGICAL_H);
+      var stageW = Math.floor(LOGICAL_W * currentScale);
+      var stageH = Math.floor(LOGICAL_H * currentScale);
+
+      stage.style.width = stageW + 'px';
+      stage.style.height = stageH + 'px';
+
+      currentDpr = Math.min(global.devicePixelRatio || 1, CONFIG.physics.maxDpr || 2);
+      var bufW = Math.round(LOGICAL_W * currentDpr);
+      var bufH = Math.round(LOGICAL_H * currentDpr);
+
+      if (canvas.width !== bufW || canvas.height !== bufH) {
+        canvas.width = bufW;
+        canvas.height = bufH;
+      }
+
+      // Portrait check on mobile/narrow screens
+      var isPortrait = vh > vw && (isTouchDevice || vw < 640);
+      var showRotate = !isObsMode && isPortrait && !ignoreRotatePrompt;
+      ui.setRotateVisible(showRotate);
+
+      if (showRotate && gameState === 'playing') {
+        gameState = 'paused';
+        pausedByPortrait = true;
+        ui.showScreen('pause');
+      } else if (!showRotate && pausedByPortrait && gameState === 'paused') {
+        pausedByPortrait = false;
+        gameState = 'playing';
+        ui.showScreen('playing');
+      }
+
+      updateTouchVisibility();
+    }
+
+    function spawnBurstParticles(x, y, count, kindList, speedScale) {
+      if (settings.lowFx) {
+        count = Math.max(2, Math.floor(count * 0.35));
+      }
+      for (var i = 0; i < count; i++) {
+        var ang = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+        var spd = (55 + Math.random() * 95) * (speedScale || 1);
+        particles.push({
+          kind: kindList[i % kindList.length],
+          x: x,
+          y: y,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd - 35,
+          gravity: 140,
+          rot: Math.random() * Math.PI * 2,
+          vr: (Math.random() - 0.5) * 6,
+          scale: 0.42 + Math.random() * 0.35,
+          life: 0,
+          maxLife: 0.7 + Math.random() * 0.45
+        });
+      }
+    }
+
+    function spawnConfettiRain(count) {
+      if (settings.lowFx) {
+        count = Math.max(6, Math.floor(count * 0.35));
+      }
+      var keysArr = ['fx_confetti_yellow', 'fx_confetti_pink', 'fx_confetti_teal', 'fx_confetti_green'];
+      for (var i = 0; i < count; i++) {
+        particles.push({
+          kind: keysArr[i % keysArr.length],
+          x: 120 + Math.random() * (LOGICAL_W - 240),
+          y: -15 - Math.random() * 80,
+          vx: (Math.random() - 0.5) * 140,
+          vy: 140 + Math.random() * 140,
+          gravity: 110,
+          rot: Math.random() * Math.PI * 2,
+          vr: (Math.random() - 0.5) * 9,
+          scale: 0.8 + Math.random() * 0.45,
+          life: 0,
+          maxLife: 2.1 + Math.random() * 0.7
+        });
+      }
+    }
+
+    function setupPhysics() {
+      physics = YigYik.Physics.createEngineController({
+        onImpact: function (entry, impactSpeed, cx, cy) {
+          Audio.playImpact(impactSpeed, entry.item.id);
+          if (impactSpeed > 5.5) {
+            spawnBurstParticles(cx, cy, 7, ['fx_starburst', 'fx_dust'], 1.15);
+          } else if (impactSpeed > 2.2) {
+            spawnBurstParticles(cx, cy, 4, ['fx_dust'], 0.85);
+          }
+        },
+        onItemLost: function (entry) {
+          if (gameState !== 'playing') return;
+          lives = Math.max(0, lives - 1);
+          ui.updateLives(lives, CONFIG.gameplay.maxLives);
+          Audio.playLifeLost();
+
+          if (lives <= 0) {
+            triggerGameOver('3 can bitti! Kule çöktü.');
+          } else {
+            ui.showToast(entry.item.name + ' düştü! Kalan can: ' + lives, 'danger');
+          }
+        }
+      });
+    }
+
+    function startSession(mode, options) {
+      var opts = options || {};
+      playMode = mode;
+
+      if (mode === 'daily') {
+        activeSeed = todaySeed;
+      } else if (mode === 'seeded') {
+        activeSeed = opts.seed || todaySeed;
+      } else {
+        activeSeed = String(Date.now());
+      }
+      activeRng = RNG.create(activeSeed);
+
+      round = 1;
+      score = 0;
+      lives = CONFIG.gameplay.maxLives;
+      roundTimeLeft = CONFIG.gameplay.roundDurationSec;
+      holdTimer = 0;
+      lastHoldBeepSec = 0;
+      celebrationTimer = 0;
+      dropperX = LOGICAL_W * 0.5;
+      dropCooldown = 0.25;
+      windTimer = 0;
+      windForce = 0;
+      sabotageWindTimer = 0;
+      sabotageWindForce = 0;
+      sabotageQuakeTimer = 0;
+      heavySabotageQueue = [];
+      chatQueue = [];
+      particles = [];
+      replayFrames = [];
+      coktuTimer = 0;
+      obsAutoRestartTimer = 0;
+
+      physics.reset(false);
+      ui.updateLives(lives, CONFIG.gameplay.maxLives);
+
+      if (mode === 'chat' && opts.channel) {
+        var clean = YigYik.Chat.sanitizeChannel(opts.channel);
+        if (clean) {
+          settings.channel = clean;
+          Storage.set('channel', clean);
+          chat.connect(clean, activeRng);
+          ui.showToast('#' + clean + ' sohbetine bağlanılıyor...', 'info');
+        }
+      } else if (mode !== 'chat' && chat.isActive()) {
+        chat.disconnect();
+      }
+
+      nextQueueEntry = null;
+      advanceItemQueue();
+      gameState = 'playing';
+      ui.showScreen('playing');
+      ui.setSettingsOpen(false);
+      updateTouchVisibility();
+      syncHudDisplay();
+    }
+
+    function startNextRound() {
+      round += 1;
+      roundTimeLeft = CONFIG.gameplay.roundDurationSec;
+      holdTimer = 0;
+      lastHoldBeepSec = 0;
+      celebrationTimer = 0;
+      dropperX = LOGICAL_W * 0.5;
+      dropCooldown = 0.25;
+      physics.reset(true);
+      advanceItemQueue();
+      gameState = 'playing';
+      ui.showToast('TUR ' + round + ' BAŞLADI! Zorluk arttı!', 'info');
+      syncHudDisplay();
+    }
+
+    function triggerGameOver(reasonText) {
+      gameState = 'gameOver';
+      Audio.playCollapse();
+      coktuTimer = 2.4;
+      spawnBurstParticles(LOGICAL_W * 0.5, CONFIG.physics.platformPivotY - 80, 14, ['fx_dust', 'fx_starburst'], 1.45);
+
+      var isNew = saveBestIfNeeded();
+      ui.updateMenuStats(bestScore, dailyBest, todaySeed);
+
+      replayIndex = 0;
+      replaySpeedAccum = 0;
+      obsAutoRestartTimer = 6.5;
+
+      ui.showEndOverlay({
+        title: 'KULE ÇÖKTÜ!',
+        subtitle: reasonText || 'Tekrar deneyip yeni rekor kır!',
+        score: score,
+        round: round,
+        bestScore: getBestForMode(),
+        isNewRecord: isNew,
+        replayActive: replayFrames.length > 10
+      });
+      updateTouchVisibility();
+    }
+
+    function triggerRoundWin() {
+      gameState = 'roundWin';
+      celebrationTimer = 2.4;
+      Audio.playWin();
+      var bonus = 500 + round * 250 + Math.round(roundTimeLeft * 4);
+      score += bonus;
+      saveBestIfNeeded();
+      spawnConfettiRain(36);
+      ui.showToast('TUR ' + round + ' KAZANILDI! +' + bonus + ' puan', 'win');
+      syncHudDisplay();
+    }
+
+    function dropCurrentItem() {
+      if (gameState !== 'playing' || dropCooldown > 0 || !currentQueueEntry) return;
+      Audio.unlock();
+      Audio.playDrop();
+
+      var slipperyRound = round >= 3 && Math.sin(totalElapsed * 0.25) > 0.65;
+      physics.spawnItem(currentQueueEntry.item, dropperX, CONFIG.physics.dropY, dropperAngle, {
+        viewerName: currentQueueEntry.viewerName,
+        isHeavySabotage: currentQueueEntry.isHeavySabotage,
+        slippery: slipperyRound
+      });
+
+      score += 25 + (currentQueueEntry.isHeavySabotage ? 35 : 0);
+      dropCooldown = 0.42;
+      advanceItemQueue();
+      syncHudDisplay();
+    }
+
+    function syncHudDisplay() {
+      var windVal = sabotageWindTimer > 0 ? sabotageWindForce : windForce;
+      var windLabel = '';
+      if (Math.abs(windVal) > 0.2) {
+        windLabel = windVal > 0 ? 'Sağ Rüzgâr >>' : '<< Sol Rüzgâr';
+      }
+      var seedLabel = '';
+      if (playMode === 'daily') seedLabel = 'Günlük: ' + activeSeed;
+      else if (playMode === 'seeded') seedLabel = 'Seed: ' + activeSeed;
+
+      ui.updateHud({
+        round: round,
+        score: score,
+        bestScore: getBestForMode(),
+        timeLeft: roundTimeLeft,
+        seedLabel: seedLabel,
+        nextItem: nextQueueEntry ? nextQueueEntry.item : null,
+        windLabel: windLabel,
+        slippery: round >= 3 && Math.sin(totalElapsed * 0.25) > 0.65,
+        quakeActive: sabotageQuakeTimer > 0,
+        heavyQueued: heavySabotageQueue.length > 0
+      });
+
+      var showVote = playMode === 'chat' || chat.isActive();
+      ui.updateVotePanel(showVote, showVote ? chat.getPollSnapshot() : null);
+    }
+
+    function recordReplaySnapshot(targetLineY, sunsetProgress) {
+      var list = physics.getItems();
+      var snapItems = [];
+      for (var i = 0; i < list.length; i++) {
+        var entry = list[i];
+        snapItems.push({
+          item: entry.item,
+          x: entry.body.position.x,
+          y: entry.body.position.y,
+          angle: entry.body.angle,
+          offsetX: entry.spriteOffsetX,
+          offsetY: entry.spriteOffsetY,
+          viewerName: entry.viewerName,
+          mood: computeEntryMood(entry)
+        });
+      }
+
+      replayFrames.push({
+        platformX: physics.platform.position.x,
+        platformAngle: physics.platform.angle,
+        targetLineY: targetLineY,
+        sunsetProgress: sunsetProgress,
+        items: snapItems
+      });
+
+      var maxFrames = Math.round(CONFIG.gameplay.replayDurationSec * (CONFIG.physics.fixedStepHz || 60));
+      if (replayFrames.length > maxFrames) {
+        replayFrames.shift();
+      }
+    }
+
+    function computeEntryMood(entry) {
+      if (gameState === 'roundWin' || holdTimer > 0.35) return 'happy';
+      if (gameState === 'gameOver') return 'dizzy';
+      var now = performance.now();
+      if (entry.dizzyUntil && now < entry.dizzyUntil) return 'dizzy';
+      var vy = entry.body.velocity.y;
+      var dx = Math.abs(entry.body.position.x - CONFIG.physics.platformPivotX);
+      if (vy > 3.2 || (dx > 185 && vy > 1.1)) return 'falling';
+      return 'normal';
+    }
+
+    function fixedUpdate(fixedDtMs) {
+      var dtSec = fixedDtMs / 1000;
+      totalElapsed += dtSec;
+
+      // Particles update even during roundWin / gameOver
+      for (var p = particles.length - 1; p >= 0; p--) {
+        var pt = particles[p];
+        pt.life += dtSec;
+        if (pt.life >= pt.maxLife) {
+          particles.splice(p, 1);
+          continue;
+        }
+        pt.x += pt.vx * dtSec;
+        pt.y += pt.vy * dtSec;
+        pt.vy += (pt.gravity || 0) * dtSec;
+        pt.rot += pt.vr * dtSec;
+      }
+
+      if (coktuTimer > 0) {
+        coktuTimer = Math.max(0, coktuTimer - dtSec);
+      }
+
+      if (gameState === 'roundWin') {
+        physics.step(fixedDtMs, { swayMul: 0.4, swaySpeedMul: 0.6 });
+        celebrationTimer -= dtSec;
+        if (celebrationTimer <= 0) {
+          startNextRound();
+        }
+        return;
+      }
+
+      if (gameState === 'gameOver') {
+        if (replayFrames.length > 1) {
+          replaySpeedAccum += 0.35;
+          if (replaySpeedAccum >= 1) {
+            replaySpeedAccum -= 1;
+            replayIndex = (replayIndex + 1) % replayFrames.length;
+          }
+        }
+        if (isObsMode) {
+          obsAutoRestartTimer -= dtSec;
+          if (obsAutoRestartTimer <= 0) {
+            startSession(playMode, { channel: settings.channel, seed: activeSeed });
+          }
+        }
+        return;
+      }
+
+      if (gameState !== 'playing') return;
+
+      // Dropper controls
+      if (dropCooldown > 0) dropCooldown = Math.max(0, dropCooldown - dtSec);
+
+      var moveDir = 0;
+      if (keys.ArrowLeft || keys.KeyA || touchState.left) moveDir -= 1;
+      if (keys.ArrowRight || keys.KeyD || touchState.right) moveDir += 1;
+      dropperX = clamp(dropperX + moveDir * CONFIG.gameplay.spawnMoveSpeed * dtSec, 220, LOGICAL_W - 220);
+
+      var rotDir = 0;
+      if (keys.KeyQ || keys.ArrowUp) rotDir -= 1;
+      if (keys.KeyE || keys.KeyW) rotDir += 1;
+      rotDir += touchState.rotDir;
+      if (rotDir !== 0) {
+        dropperAngle += rotDir * 2.1 * dtSec;
+      }
+
+      // Round timer & environmental difficulty
+      roundTimeLeft -= dtSec;
+      if (roundTimeLeft <= 0) {
+        roundTimeLeft = 0;
+        triggerGameOver('Süre doldu!');
+        return;
+      }
+
+      // Wind gusts on round >= 2
+      if (round >= 2) {
+        windTimer += dtSec;
+        var gustCycle = Math.sin(windTimer * 0.42);
+        windForce = gustCycle > 0.45 ? (round - 1) * 0.95 : gustCycle < -0.45 ? -(round - 1) * 0.95 : 0;
+      } else {
+        windForce = 0;
+      }
+
+      // Sabotage timers
+      if (sabotageWindTimer > 0) sabotageWindTimer = Math.max(0, sabotageWindTimer - dtSec);
+      if (sabotageQuakeTimer > 0) sabotageQuakeTimer = Math.max(0, sabotageQuakeTimer - dtSec);
+
+      var activeWind = sabotageWindTimer > 0 ? sabotageWindForce : windForce;
+      var roundQuake = round >= 3 && Math.sin(totalElapsed * 0.55) > 0.92 ? 0.018 : 0;
+      var activeQuake = sabotageQuakeTimer > 0 ? 0.042 : roundQuake;
+      var slipperyRound = round >= 3 && Math.sin(totalElapsed * 0.25) > 0.65;
+
+      physics.step(fixedDtMs, {
+        swayMul: 1 + (round - 1) * 0.24,
+        swaySpeedMul: 1 + (round - 1) * 0.12,
+        windForce: activeWind,
+        quakeAmp: activeQuake,
+        slippery: slipperyRound
+      });
+
+      // Target hold check (3 seconds stable above target line)
+      var targetY = getTargetLineY();
+      var stats = physics.getTowerStats(targetY);
+      if (stats.reachingTarget) {
+        holdTimer += dtSec;
+        var secStep = Math.floor(holdTimer);
+        if (secStep >= 1 && secStep <= 3 && secStep > lastHoldBeepSec) {
+          lastHoldBeepSec = secStep;
+          Audio.playHoldTick(secStep);
+        }
+        if (holdTimer >= CONFIG.gameplay.holdDurationSec) {
+          triggerRoundWin();
+          return;
+        }
+      } else {
+        holdTimer = Math.max(0, holdTimer - dtSec * 1.4);
+        if (holdTimer < 0.8) lastHoldBeepSec = 0;
+      }
+
+      // Chat polling & cooldowns
+      if (playMode === 'chat' || chat.isActive()) {
+        chat.tick(dtSec);
+      }
+
+      // Record replay frame
+      var sunsetProg = clamp(1 - roundTimeLeft / CONFIG.gameplay.roundDurationSec + (round - 1) * 0.12, 0, 1);
+      recordReplaySnapshot(targetY, sunsetProg);
+    }
+
+    function renderScene() {
+      if (!ctx) return;
+
+      ctx.setTransform(currentDpr, 0, 0, currentDpr, 0, 0);
+      var t = totalElapsed;
+
+      if (isObsMode) {
+        // Genuine transparent background for OBS Browser Source
+        ctx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
+      }
+
+      // Replay rendering vs live rendering
+      var isReplay = gameState === 'gameOver' && replayFrames.length > 1;
+      var frame = isReplay ? replayFrames[replayIndex] : null;
+
+      var sunsetProgress = frame
+        ? frame.sunsetProgress
+        : clamp(1 - roundTimeLeft / CONFIG.gameplay.roundDurationSec + (round - 1) * 0.12, 0, 1);
+
+      if (!isObsMode) {
+        Art.drawBackground(ctx, LOGICAL_W, LOGICAL_H, sunsetProgress, t, { lowFx: settings.lowFx });
+      }
+
+      var targetY = frame ? frame.targetLineY : getTargetLineY();
+      if (gameState !== 'menu') {
+        var holdProg = gameState === 'roundWin' ? 1 : clamp(holdTimer / CONFIG.gameplay.holdDurationSec, 0, 1);
+        Art.drawTargetLine(ctx, targetY, LOGICAL_W, holdProg, t);
+      }
+
+      // Draw swaying platform base + plank
+      var baseImg = Art.images.platform_base;
+      var plankImg = Art.images.platform_plank;
+      var platX = frame ? frame.platformX : physics.platform.position.x;
+      var platAngle = frame ? frame.platformAngle : physics.platform.angle;
+
+      if (baseImg) {
+        ctx.drawImage(baseImg, CONFIG.physics.platformPivotX - 70, CONFIG.physics.platformPivotY - 4, 140, 96);
+      }
+      if (plankImg) {
+        ctx.save();
+        ctx.translate(platX, CONFIG.physics.platformPivotY);
+        ctx.rotate(platAngle);
+        ctx.drawImage(plankImg, -170, -18, 340, 44);
+        ctx.restore();
+      }
+
+      // Wind visual streaks when wind is active
+      var activeWind = sabotageWindTimer > 0 ? sabotageWindForce : windForce;
+      if (gameState === 'playing' && Math.abs(activeWind) > 0.2 && !settings.lowFx) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255, 248, 231, 0.55)';
+        ctx.lineWidth = 3;
+        ctx.lineCap = 'round';
+        var dir = activeWind > 0 ? 1 : -1;
+        for (var w = 0; w < 6; w++) {
+          var wx = ((t * 420 * dir + w * 230) % (LOGICAL_W + 120) + LOGICAL_W + 120) % (LOGICAL_W + 120) - 60;
+          var wy = 160 + w * 72;
+          ctx.beginPath();
+          ctx.moveTo(wx, wy);
+          ctx.lineTo(wx + 55 * dir, wy);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      var blink = (t % 4.4) > 4.26;
+      var eyeLookOpts = {
+        time: t,
+        lookX: pointer.lookX,
+        lookY: pointer.lookY,
+        blink: blink
+      };
+
+      // Draw stacked / falling items
+      if (frame) {
+        for (var r = 0; r < frame.items.length; r++) {
+          var ri = frame.items[r];
+          Art.drawItemSprite(ctx, ri.item, ri.x, ri.y, ri.angle, ri.mood, eyeLookOpts, ri.offsetX, ri.offsetY);
+          if (ri.viewerName) {
+            Art.drawViewerTag(ctx, ri.x, ri.y - ri.item.height * 0.48, ri.viewerName, {
+              streamerMode: settings.streamerMode,
+              lowFx: settings.lowFx
+            });
+          }
+        }
+      } else {
+        var activeItems = physics.getItems();
+        for (var i = 0; i < activeItems.length; i++) {
+          var entry = activeItems[i];
+          var b = entry.body;
+          var mood = computeEntryMood(entry);
+          Art.drawItemSprite(
+            ctx,
+            entry.item,
+            b.position.x,
+            b.position.y,
+            b.angle,
+            mood,
+            eyeLookOpts,
+            entry.spriteOffsetX,
+            entry.spriteOffsetY
+          );
+          if (entry.viewerName) {
+            Art.drawViewerTag(ctx, b.position.x, b.position.y - entry.item.height * 0.48, entry.viewerName, {
+              streamerMode: settings.streamerMode,
+              lowFx: settings.lowFx
+            });
+          }
+        }
+      }
+
+      // Draw active hanging dropper item + subtle drop guide
+      if (gameState === 'playing' && currentQueueEntry) {
+        var cur = currentQueueEntry.item;
+        ctx.save();
+        ctx.setLineDash([7, 7]);
+        ctx.strokeStyle = 'rgba(27, 27, 47, 0.35)';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(dropperX, CONFIG.physics.dropY + cur.height * 0.45);
+        ctx.lineTo(dropperX, CONFIG.physics.platformPivotY - 20);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Hanging rope/claw above item
+        ctx.strokeStyle = CONFIG.palette.ink;
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(dropperX, 0);
+        ctx.lineTo(dropperX, CONFIG.physics.dropY - cur.height * 0.42);
+        ctx.stroke();
+        ctx.restore();
+
+        var hangAlpha = dropCooldown > 0.15 ? 0.5 : 1.0;
+        ctx.save();
+        ctx.globalAlpha = hangAlpha;
+        Art.drawItemSprite(ctx, cur, dropperX, CONFIG.physics.dropY, dropperAngle, 'normal', {
+          time: t,
+          lookX: 0,
+          lookY: 0.65,
+          blink: blink
+        });
+        ctx.restore();
+
+        if (currentQueueEntry.viewerName) {
+          Art.drawViewerTag(
+            ctx,
+            dropperX,
+            CONFIG.physics.dropY - cur.height * 0.48,
+            currentQueueEntry.viewerName,
+            { streamerMode: settings.streamerMode, lowFx: settings.lowFx }
+          );
+        }
+      }
+
+      // F2 Hitbox Debug Overlay (renders live Matter.js vertices!)
+      if (settings.showHitboxes && gameState !== 'menu' && !frame) {
+        physics.drawPhysicsHitboxes(ctx);
+      }
+
+      // Render FX Particles
+      for (var k = 0; k < particles.length; k++) {
+        var pt = particles[k];
+        var pImg = Art.images[pt.kind];
+        if (!pImg) continue;
+        var alpha = Math.max(0, 1 - pt.life / pt.maxLife);
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.translate(pt.x, pt.y);
+        ctx.rotate(pt.rot);
+        var pw = pImg.width * pt.scale;
+        var ph = pImg.height * pt.scale;
+        ctx.drawImage(pImg, -pw * 0.5, -ph * 0.5, pw, ph);
+        ctx.restore();
+      }
+
+      // "ÇÖKTÜ!" pop graphic
+      if (coktuTimer > 0 && Art.images.fx_coktu) {
+        var cImg = Art.images.fx_coktu;
+        var pop = coktuTimer > 2.0 ? 1.12 : 1.0;
+        var sx = coktuTimer > 1.85 ? (Math.random() - 0.5) * 10 : 0;
+        var sy = coktuTimer > 1.85 ? (Math.random() - 0.5) * 10 : 0;
+        var cw = 420 * pop;
+        var ch = 156 * pop;
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, coktuTimer * 1.8);
+        ctx.drawImage(cImg, LOGICAL_W * 0.5 - cw * 0.5 + sx, LOGICAL_H * 0.34 - ch * 0.5 + sy, cw, ch);
+        ctx.restore();
+      }
+    }
+
+    // Fixed-timestep rAF loop (60 Hz accumulator)
+    var lastFrameTime = 0;
+    var accumulator = 0;
+    var hudSyncTimer = 0;
+
+    function mainLoop(now) {
+      if (!lastFrameTime) lastFrameTime = now;
+      var delta = Math.min(100, now - lastFrameTime);
+      lastFrameTime = now;
+
+      // FPS monitoring during active play
+      if (gameState === 'playing' && !settings.lowFx && !lowFxSuggested) {
+        fpsAccumFrames += 1;
+        fpsAccumMs += delta;
+        if (fpsAccumMs >= 2000) {
+          var avgFps = (fpsAccumFrames * 1000) / fpsAccumMs;
+          fpsAccumFrames = 0;
+          fpsAccumMs = 0;
+          if (avgFps < CONFIG.gameplay.lowFxFpsThreshold) {
+            lowFpsWindows += 1;
+            if (lowFpsWindows >= 2) {
+              lowFxSuggested = true;
+              ui.setLowFxPromptVisible(true);
+            }
+          } else {
+            lowFpsWindows = 0;
+          }
+        }
+      }
+
+      if (gameState === 'playing' || gameState === 'roundWin' || gameState === 'gameOver') {
+        accumulator += delta;
+        while (accumulator >= FIXED_DT) {
+          fixedUpdate(FIXED_DT);
+          accumulator -= FIXED_DT;
+        }
+        hudSyncTimer += delta;
+        if (hudSyncTimer >= 120) {
+          hudSyncTimer = 0;
+          syncHudDisplay();
+        }
+      }
+
+      renderScene();
+      global.requestAnimationFrame(mainLoop);
+    }
+
+    function clientToLogicalX(clientX) {
+      if (!canvas) return LOGICAL_W * 0.5;
+      var rect = canvas.getBoundingClientRect();
+      if (!rect.width) return LOGICAL_W * 0.5;
+      return clamp(((clientX - rect.left) / rect.width) * LOGICAL_W, 220, LOGICAL_W - 220);
+    }
+
+    function bindInputs() {
+      // Unlock Web Audio on first user interaction anywhere
+      function handleFirstGesture() {
+        Audio.unlock();
+      }
+      global.addEventListener('pointerdown', handleFirstGesture, { passive: true });
+      global.addEventListener('keydown', handleFirstGesture, { passive: true });
+
+      // Prevent long-press context menu and gesture zoom on game viewport
+      document.addEventListener('contextmenu', function (ev) {
+        if (ev.target && ev.target.tagName !== 'INPUT') {
+          ev.preventDefault();
+        }
+      });
+
+      global.addEventListener('keydown', function (ev) {
+        // Ignore game shortcuts while typing channel name
+        var activeTag = document.activeElement ? document.activeElement.tagName : '';
+        if (activeTag === 'INPUT' || activeTag === 'SELECT') return;
+
+        keys[ev.code] = true;
+
+        if (ev.key === 'F2') {
+          ev.preventDefault();
+          settings.showHitboxes = !settings.showHitboxes;
+          ui.syncSettingsControls(settings);
+          ui.showToast(settings.showHitboxes ? 'Hitbox Görünümü Açık (F2)' : 'Hitbox Görünümü Kapalı', 'info');
+          return;
+        }
+
+        if (ev.code === 'Escape' || ev.code === 'KeyP') {
+          if (gameState === 'playing') {
+            gameState = 'paused';
+            ui.showScreen('pause');
+            updateTouchVisibility();
+          } else if (gameState === 'paused' && !pausedByPortrait) {
+            gameState = 'playing';
+            ui.showScreen('playing');
+            updateTouchVisibility();
+          }
+          return;
+        }
+
+        if (gameState !== 'playing') return;
+
+        if (ev.code === 'Space' || ev.code === 'ArrowDown' || ev.code === 'KeyS') {
+          ev.preventDefault();
+          dropCurrentItem();
+        } else if (ev.code === 'KeyQ' || ev.code === 'KeyE') {
+          Audio.playRotate();
+        }
+      });
+
+      global.addEventListener('keyup', function (ev) {
+        keys[ev.code] = false;
+      });
+
+      if (canvas) {
+        canvas.addEventListener('pointerdown', function (ev) {
+          if (gameState !== 'playing') return;
+          pointer.down = true;
+          pointer.startX = ev.clientX;
+          pointer.startY = ev.clientY;
+          pointer.moved = false;
+          dropperX = clientToLogicalX(ev.clientX);
+        });
+
+        canvas.addEventListener('pointermove', function (ev) {
+          var rect = canvas.getBoundingClientRect();
+          if (rect.width > 0 && rect.height > 0) {
+            pointer.lookX = clamp(((ev.clientX - rect.left) / rect.width - 0.5) * 2, -1, 1);
+            pointer.lookY = clamp(((ev.clientY - rect.top) / rect.height - 0.5) * 2, -1, 1);
+          }
+          if (gameState !== 'playing') return;
+          if (ev.pointerType === 'mouse' || pointer.down) {
+            if (pointer.down && Math.hypot(ev.clientX - pointer.startX, ev.clientY - pointer.startY) > 10) {
+              pointer.moved = true;
+            }
+            dropperX = clientToLogicalX(ev.clientX);
+          }
+        });
+
+        global.addEventListener('pointerup', function (ev) {
+          if (!pointer.down) return;
+          var wasTap = !pointer.moved;
+          pointer.down = false;
+          if (wasTap && gameState === 'playing' && ev.target === canvas) {
+            dropCurrentItem();
+          }
+        });
+
+        canvas.addEventListener(
+          'wheel',
+          function (ev) {
+            if (gameState !== 'playing') return;
+            ev.preventDefault();
+            dropperAngle += (ev.deltaY > 0 ? 1 : -1) * CONFIG.gameplay.rotateStepRad;
+            Audio.playRotate();
+          },
+          { passive: false }
+        );
+      }
+
+      document.addEventListener('visibilitychange', function () {
+        if (document.hidden && gameState === 'playing') {
+          gameState = 'paused';
+          ui.showScreen('pause');
+          updateTouchVisibility();
+        }
+      });
+
+      global.addEventListener('resize', resizeViewport);
+      global.addEventListener('orientationchange', resizeViewport);
+      document.addEventListener('fullscreenchange', resizeViewport);
+    }
+
+    function init() {
+      if (isObsMode) {
+        document.documentElement.classList.add('obs-mode');
+        document.body.classList.add('obs-mode');
+      }
+
+      setupPhysics();
+
+      chat = YigYik.Chat.createChatClient({
+        onStatusChange: function (status, detail) {
+          ui.updateChatStatus(status, detail);
+        },
+        onVoteUpdate: function (poll) {
+          ui.updateVotePanel(playMode === 'chat' || chat.isActive(), poll);
+        },
+        onVoteComplete: function (result) {
+          if (!result || !result.item) return;
+          Audio.playVoteWin();
+          chatQueue.push({
+            item: result.item,
+            viewerName: result.viewerName || '',
+            isHeavySabotage: false
+          });
+          if (chatQueue.length > 3) {
+            chatQueue.shift();
+          }
+          if (result.viewerName) {
+            ui.showToast('Sohbet seçti: ' + result.item.name + ' (' + result.viewerName + ')', 'info');
+          }
+        },
+        onSabotage: function (cmd, username) {
+          Audio.playSabotage(cmd);
+          if (cmd === 'ruzgar') {
+            sabotageWindForce = (Math.random() < 0.5 ? -1 : 1) * 3.1;
+            sabotageWindTimer = 6.0;
+            ui.showToast(username + ' !ruzgar attı!', 'danger');
+          } else if (cmd === 'deprem') {
+            sabotageQuakeTimer = 4.5;
+            ui.showToast(username + ' !deprem attı!', 'danger');
+          } else if (cmd === 'agir') {
+            var heavyPool = ['piano', 'anchor', 'fridge', 'brick'];
+            var pickId = heavyPool[Math.floor(Math.random() * heavyPool.length)];
+            var heavyItem = YigYik.ITEM_MAP[pickId];
+            if (heavyItem) {
+              heavySabotageQueue.push({
+                item: heavyItem,
+                viewerName: username,
+                isHeavySabotage: true
+              });
+              ui.showToast(username + ' !agir eşya yolladı!', 'danger');
+            }
+          }
+        }
+      });
+
+      ui = YigYik.UI.createUI({
+        onStartNormal: function () {
+          startSession('normal');
+        },
+        onStartDaily: function () {
+          startSession('daily', { seed: todaySeed });
+        },
+        onStartChat: function (ch) {
+          var clean = YigYik.Chat.sanitizeChannel(ch);
+          if (!clean) {
+            ui.showToast('Lütfen geçerli bir Twitch kanal adı yazın', 'danger');
+            return;
+          }
+          startSession('chat', { channel: clean });
+        },
+        onToggleSound: function () {
+          settings.sound = Audio.toggle();
+          ui.updateSoundIcon(settings.sound);
+        },
+        onToggleFullscreen: toggleFullscreen,
+        onOpenSettings: function () {
+          ui.syncSettingsControls(settings);
+          ui.setSettingsOpen(true);
+        },
+        onCloseSettings: function () {
+          ui.setSettingsOpen(false);
+        },
+        onTogglePause: function () {
+          if (gameState === 'playing') {
+            gameState = 'paused';
+            ui.showScreen('pause');
+          } else if (gameState === 'paused') {
+            gameState = 'playing';
+            ui.showScreen('playing');
+          }
+          updateTouchVisibility();
+        },
+        onResume: function () {
+          if (gameState === 'paused') {
+            gameState = 'playing';
+            ui.showScreen('playing');
+            updateTouchVisibility();
+          }
+        },
+        onRestart: function () {
+          startSession(playMode, { channel: settings.channel, seed: activeSeed });
+        },
+        onGoMenu: function () {
+          gameState = 'menu';
+          if (chat.isActive()) chat.disconnect();
+          ui.updateVotePanel(false, null);
+          ui.updateMenuStats(bestScore, dailyBest, todaySeed);
+          ui.showScreen('menu');
+          updateTouchVisibility();
+        },
+        onIgnoreRotate: function () {
+          ignoreRotatePrompt = true;
+          ui.setRotateVisible(false);
+          if (pausedByPortrait && gameState === 'paused') {
+            pausedByPortrait = false;
+            gameState = 'playing';
+            ui.showScreen('playing');
+          }
+          updateTouchVisibility();
+        },
+        onEnableLowFx: function () {
+          settings.lowFx = true;
+          Storage.set('lowFx', '1');
+          ui.syncSettingsControls(settings);
+          ui.setLowFxPromptVisible(false);
+          ui.showToast('Düşük efekt modu açıldı', 'info');
+        },
+        onSettingChange: function (key, val) {
+          settings[key] = val;
+          if (key === 'sound') {
+            Audio.setEnabled(val);
+            ui.updateSoundIcon(val);
+          } else if (key === 'streamerMode') {
+            Storage.set('streamerMode', val ? '1' : '0');
+            document.body.classList.toggle('streamer-mode', !!val);
+          } else if (key === 'lowFx') {
+            Storage.set('lowFx', val ? '1' : '0');
+          } else if (key === 'touchMode') {
+            Storage.set('touchMode', val);
+            updateTouchVisibility();
+          }
+        },
+        onConnectChat: function (ch) {
+          var clean = YigYik.Chat.sanitizeChannel(ch);
+          if (!clean) return;
+          settings.channel = clean;
+          Storage.set('channel', clean);
+          playMode = 'chat';
+          chat.connect(clean, activeRng || RNG.create(todaySeed));
+          syncHudDisplay();
+        },
+        onDisconnectChat: function () {
+          chat.disconnect();
+          if (playMode === 'chat') playMode = 'normal';
+          syncHudDisplay();
+        },
+        onTouchMove: function (dir, active) {
+          touchState[dir] = active;
+        },
+        onTouchRotate: function (dir, active) {
+          touchState.rotDir = active ? dir : 0;
+          if (active) Audio.playRotate();
+        },
+        onDropAction: dropCurrentItem
+      });
+
+      ui.setFullscreenSupported(isFullscreenSupported());
+      ui.bindEvents();
+      bindInputs();
+      resizeViewport();
+
+      // Load all 43 SVG data URIs while showing progress bar
+      var progressPoll = global.setInterval(function () {
+        ui.setLoadingProgress(Art.getLoadedCount(), Art.getTotalCount());
+      }, 40);
+
+      Art.loadAll()
+        .then(function () {
+          global.clearInterval(progressPoll);
+          ui.setLoadingProgress(Art.getTotalCount(), Art.getTotalCount());
+          ui.populateIcons();
+          ui.updateSoundIcon(settings.sound);
+          ui.updateChatStatus('idle', '');
+          ui.updateMenuStats(bestScore, dailyBest, todaySeed);
+          ui.syncSettingsControls(settings);
+          ui.hideLoading();
+
+          // URL-driven auto start (?obs=1, ?channel=..., ?seed=...)
+          if (urlChannel && urlSeed) {
+            startSession('chat', { channel: urlChannel, seed: urlSeed });
+          } else if (urlChannel) {
+            startSession('chat', { channel: urlChannel });
+          } else if (urlSeed) {
+            startSession('seeded', { seed: urlSeed });
+          } else if (isObsMode) {
+            startSession('normal');
+          } else {
+            ui.showScreen('menu');
+          }
+
+          global.requestAnimationFrame(mainLoop);
+        })
+        .catch(function (err) {
+          global.clearInterval(progressPoll);
+          console.error(err);
+        });
+    }
+
+    return {
+      init: init,
+      getDebugState: function () {
+        return {
+          gameState: gameState,
+          playMode: playMode,
+          round: round,
+          score: score,
+          lives: lives,
+          isObsMode: isObsMode,
+          seed: activeSeed,
+          itemCount: physics ? physics.getItems().length : 0
+        };
+      }
+    };
+  }
+
+  YigYik.Game = {
+    boot: function () {
+      var ctrl = GameController();
+      ctrl.init();
+      YigYik.instance = ctrl;
+      return ctrl;
+    }
+  };
+})(window);

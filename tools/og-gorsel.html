@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>YIĞ &amp; YIK — Open Graph Görsel Oluşturucu (1200x630)</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cpolygon points='24,4 29.8,16.8 43,18.7 33.4,28 35.7,41 24,34.8 12.3,41 14.6,28 5,18.7 18.2,16.8' fill='%23FFD23F' stroke='%231B1B2F' stroke-width='4' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="../style.css" />
+</head>
+<body>
+  <main class="preview-shell">
+    <header class="topbar">
+      <div class="topbar-title-wrap">
+        <span class="topbar-badge">Paketleme Aracı</span>
+        <h1>YIĞ &amp; YIK — Sosyal Paylaşım Görseli (1200x630 PNG)</h1>
+      </div>
+      <div class="btn-group">
+        <button type="button" class="comic-btn active" data-sky="0.15">Gündüz</button>
+        <button type="button" class="comic-btn" data-sky="0.55">İkindi</button>
+        <button type="button" class="comic-btn" data-sky="0.92">Gün Batımı</button>
+        <button type="button" id="btn-download-og" class="comic-btn accent-pink">PNG Olarak İndir (og-image.png)</button>
+      </div>
+    </header>
+
+    <section class="section-card">
+      <p class="section-sub">İndirdiğiniz <code>og-image.png</code> dosyasını projenin kök klasörüne (<code>index.html</code> yanına) koyduğunuzda Discord, X/Twitter, WhatsApp ve Twitch paylaşımlarında otomatik olarak görünür.</p>
+      <canvas id="og-canvas" class="canvas-frame" width="1200" height="630"></canvas>
+    </section>
+  </main>
+
+  <script src="../js/items.js"></script>
+  <script src="../js/art.js"></script>
+  <script>
+    (function () {
+      var YigYik = window.YigYik;
+      var Art = YigYik.Art;
+      var P = YigYik.CONFIG.palette;
+      var canvas = document.getElementById('og-canvas');
+      var ctx = canvas.getContext('2d');
+      var skyProgress = 0.15;
+
+      function drawPill(x, y, text, fill) {
+        ctx.save();
+        ctx.font = '800 22px "Trebuchet MS", "Segoe UI", sans-serif';
+        var tw = ctx.measureText(text).width;
+        var w = tw + 34;
+        var h = 44;
+
+        ctx.fillStyle = P.ink;
+        roundRect(x + 4, y + 4, w, h, 22);
+        ctx.fill();
+
+        ctx.fillStyle = fill;
+        roundRect(x, y, w, h, 22);
+        ctx.fill();
+        ctx.lineWidth = 3.5;
+        ctx.strokeStyle = P.ink;
+        ctx.stroke();
+
+        ctx.fillStyle = fill === P.purple || fill === P.pink ? P.cream : P.ink;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(text, x + w * 0.5, y + h * 0.5 + 1);
+        ctx.restore();
+        return w;
+      }
+
+      function roundRect(x, y, w, h, r) {
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.lineTo(x + w - r, y);
+        ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+        ctx.lineTo(x + w, y + h - r);
+        ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+        ctx.lineTo(x + r, y + h);
+        ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+        ctx.lineTo(x, y + r);
+        ctx.quadraticCurveTo(x, y, x + r, y);
+        ctx.closePath();
+      }
+
+      function renderOg() {
+        Art.drawBackground(ctx, 1200, 630, skyProgress, 4.2);
+        Art.drawTargetLine(ctx, 130, 1200, 0.72, 2.0);
+
+        // Logo on left side
+        var logoImg = Art.images.logo;
+        if (logoImg) {
+          ctx.drawImage(logoImg, 54, 148, 560, 220);
+        }
+
+        // Feature badges below logo
+        var px = 64;
+        px += drawPill(px, 412, 'Ücretsiz Tarayıcı Oyunu', P.yellow) + 14;
+        drawPill(px, 412, 'Mobil & Masaüstü', P.teal);
+        var px2 = 64;
+        px2 += drawPill(px2, 474, 'Twitch Chat (!1 !2 !3)', P.purple) + 14;
+        drawPill(px2, 474, 'Şeffaf OBS Modu', P.pink);
+
+        // Stacked playful tower on right side
+        var baseX = 910;
+        var baseY = 515;
+        if (Art.images.platform_base) {
+          ctx.drawImage(Art.images.platform_base, baseX - 70, baseY - 2, 140, 96);
+        }
+        if (Art.images.platform_plank) {
+          ctx.save();
+          ctx.translate(baseX, baseY);
+          ctx.rotate(-0.05);
+          ctx.drawImage(Art.images.platform_plank, -170, -18, 340, 44);
+          ctx.restore();
+        }
+
+        // Stacked expressive items
+        Art.drawItemSprite(ctx, YigYik.ITEM_MAP.piano, baseX - 8, 456, -0.04, 'happy', { time: 1.2 });
+        Art.drawItemSprite(ctx, YigYik.ITEM_MAP.fridge, baseX + 54, 355, 0.06, 'falling', { time: 1.2 });
+        Art.drawItemSprite(ctx, YigYik.ITEM_MAP.teapot, baseX - 54, 360, -0.06, 'normal', { lookX: 0.4, lookY: -0.2 });
+        Art.drawItemSprite(ctx, YigYik.ITEM_MAP.duck, baseX - 48, 282, 0.08, 'happy', { time: 1.2 });
+        Art.drawItemSprite(ctx, YigYik.ITEM_MAP.cat, baseX + 38, 258, -0.09, 'dizzy', { time: 1.2 });
+        Art.drawItemSprite(ctx, YigYik.ITEM_MAP.simit, baseX + 10, 198, 0.14, 'happy', { time: 1.2 });
+
+        // Viewer tags
+        Art.drawViewerTag(ctx, baseX + 10, 152, '@YayinciDostu', { streamerMode: true });
+        Art.drawViewerTag(ctx, baseX - 58, 304, '@KuleUstasi', { streamerMode: false });
+
+        // Subtle dark comic border around entire 1200x630 card
+        ctx.strokeStyle = P.ink;
+        ctx.lineWidth = 10;
+        ctx.strokeRect(5, 5, 1190, 620);
+      }
+
+      document.querySelectorAll('[data-sky]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          skyProgress = Number(btn.getAttribute('data-sky'));
+          document.querySelectorAll('[data-sky]').forEach(function (b) {
+            b.classList.toggle('active', b === btn);
+          });
+          renderOg();
+        });
+      });
+
+      document.getElementById('btn-download-og').addEventListener('click', function () {
+        var link = document.createElement('a');
+        link.download = 'og-image.png';
+        link.href = canvas.toDataURL('image/png');
+        link.click();
+      });
+
+      Art.loadAll().then(renderOg).catch(console.error);
+    })();
+  </script>
+</body>
+</html>
