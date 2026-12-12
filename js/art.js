@@ -703,6 +703,17 @@
       '</g>'
     ),
 
+    icon_help: svgWrap(
+      48,
+      48,
+      '<g stroke="#1B1B2F" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">' +
+        '<circle cx="24" cy="24" r="19" fill="#FFD23F" />' +
+        '<path d="M 12,15 C 14,10 19,8 24,8" fill="none" stroke="#FFF8E7" stroke-width="3" />' +
+        '<path d="M 18,17 C 18,12.5 29.5,12.5 29.5,18.5 C 29.5,23 24,23.5 24,28" fill="none" stroke="#540D6E" stroke-width="4.5" />' +
+        '<circle cx="24" cy="35.5" r="2.6" fill="#540D6E" stroke="none" />' +
+      '</g>'
+    ),
+
     // --- VIEWER NAME TAG ---
 
     viewer_tag: svgWrap(

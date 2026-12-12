@@ -81,6 +81,7 @@
             <div id="chat-status" class="chat-pill status-idle">
               <span id="chat-status-dot" class="chat-dot"></span>
               <span id="chat-status-text">Sohbet: Kapalı</span>
+              <button type="button" id="btn-hud-chat-guide" class="chat-pill-help obs-hide" title="Sohbet Bağlantı Rehberi" aria-label="Sohbet Bağlantı Rehberi">?</button>
             </div>
           </div>
 
@@ -201,12 +202,22 @@
             <div id="menu-bridge-row" class="bridge-input-row hidden">
               <input id="chat-bridge-input" class="comic-input bridge-input" type="text" placeholder="Köprü WebSocket (isteğe bağlı, ör: ws://localhost:21213)" maxlength="180" autocomplete="off" />
             </div>
-            <div id="chat-platform-hint" class="chat-platform-hint">Twitch: Kanal adını yazman yeterli, şifre veya OAuth gerekmez.</div>
+            <div class="chat-hint-bar">
+              <div id="chat-platform-hint" class="chat-platform-hint">Twitch: Kanal adını yazman yeterli, şifre veya OAuth gerekmez.</div>
+              <button type="button" id="btn-menu-chat-guide" class="guide-trigger-btn">
+                <img id="menu-guide-icon" alt="" />
+                <span id="btn-menu-chat-guide-label">Twitch Nasıl Bağlanır?</span>
+              </button>
+            </div>
           </div>
 
           <div class="menu-footer-row">
             <span>Kontroller: Ok Tuşları / Fare (Sürükle), Q/E Döndür, Boşluk / Tık Bırak, F2 Hitbox</span>
             <div class="btn-group">
+              <button type="button" id="btn-menu-obs-guide" class="comic-btn accent-teal">
+                <img id="menu-obs-guide-icon" class="btn-inline-icon" alt="" />
+                <span>OBS &amp; Komutlar</span>
+              </button>
               <button type="button" id="btn-menu-fullscreen" class="comic-btn">Tam Ekran</button>
               <button type="button" id="btn-menu-settings" class="comic-btn">Ayarlar</button>
             </div>
@@ -260,14 +271,20 @@
               <option value="off">Kapalı</option>
             </select>
           </label>
-          <label class="setting-row">
-            <span>Yayın Platformu</span>
-            <select id="set-platform">
-              <option value="twitch">Twitch</option>
-              <option value="kick">Kick</option>
-              <option value="tiktok">TikTok</option>
-            </select>
-          </label>
+          <div class="setting-row">
+            <label for="set-platform">Yayın Platformu</label>
+            <div class="setting-control-group">
+              <select id="set-platform">
+                <option value="twitch">Twitch</option>
+                <option value="kick">Kick</option>
+                <option value="tiktok">TikTok</option>
+              </select>
+              <button type="button" id="btn-set-chat-guide" class="guide-trigger-btn">
+                <img id="set-guide-icon" alt="" />
+                <span id="btn-set-chat-guide-label">Nasıl Bağlanır?</span>
+              </button>
+            </div>
+          </div>
           <div id="set-bridge-row" class="bridge-input-row hidden">
             <input id="set-bridge" class="comic-input bridge-input" type="text" placeholder="Köprü WebSocket (TikFinity / Social Stream Ninja)" maxlength="180" autocomplete="off" />
           </div>
@@ -275,6 +292,200 @@
             <input id="set-channel" class="comic-input" type="text" placeholder="Kanal adı veya ID" maxlength="48" />
             <button type="button" id="btn-set-connect" class="comic-btn accent-green">Bağlan</button>
             <button type="button" id="btn-set-disconnect" class="comic-btn">Kes</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Chat Connection Guide Modal -->
+      <section id="chat-guide-overlay" class="stage-overlay guide-overlay hidden obs-hide" role="dialog" aria-modal="true" aria-labelledby="chat-guide-title">
+        <div class="modal-card guide-modal-card">
+          <div class="section-header" style="padding-bottom:8px;">
+            <h2 id="chat-guide-title">
+              <img id="guide-header-icon" class="guide-header-icon" alt="" />
+              <span>Canlı Sohbet Bağlantı Rehberi</span>
+            </h2>
+            <button type="button" id="btn-guide-close" class="comic-btn active">Kapat</button>
+          </div>
+
+          <div class="guide-tabs" role="tablist" aria-label="Bağlantı Rehberi Sekmeleri">
+            <button type="button" id="guide-tab-twitch" class="guide-tab-btn plat-twitch active" data-guide-tab="twitch" role="tab" aria-selected="true">
+              <img class="plat-btn-icon" alt="" />
+              <span>Twitch</span>
+            </button>
+            <button type="button" id="guide-tab-kick" class="guide-tab-btn plat-kick" data-guide-tab="kick" role="tab" aria-selected="false">
+              <img class="plat-btn-icon" alt="" />
+              <span>Kick</span>
+            </button>
+            <button type="button" id="guide-tab-tiktok" class="guide-tab-btn plat-tiktok" data-guide-tab="tiktok" role="tab" aria-selected="false">
+              <img class="plat-btn-icon" alt="" />
+              <span>TikTok</span>
+            </button>
+            <button type="button" id="guide-tab-obs" class="guide-tab-btn plat-obs" data-guide-tab="obs" role="tab" aria-selected="false">
+              <img class="plat-btn-icon" alt="" />
+              <span>Komutlar &amp; OBS</span>
+            </button>
+          </div>
+
+          <!-- Twitch Panel -->
+          <div id="guide-panel-twitch" class="guide-panel" role="tabpanel" aria-labelledby="guide-tab-twitch">
+            <div class="guide-badges">
+              <span class="guide-badge accent-green">En Kolay Kurulum</span>
+              <span class="guide-badge">Şifre / OAuth Yok</span>
+              <span class="guide-badge accent-teal">Köprü Gerekmez</span>
+            </div>
+            <ol class="guide-step-list">
+              <li class="guide-step">
+                <span class="guide-step-num">1</span>
+                <div class="guide-step-body">Ana menüden veya Ayarlar bölümünden <strong>Twitch</strong> sekmesini seç.</div>
+              </li>
+              <li class="guide-step">
+                <span class="guide-step-num">2</span>
+                <div class="guide-step-body">Kanal adı kutusuna yalnızca <code class="guide-inline-code">twitch.tv/</code> sonrasındaki kullanıcı adını yaz (örnek: <code class="guide-inline-code">elraenn</code>). Başında <code class="guide-inline-code">@</code> veya tam link yazmana gerek yok.</div>
+              </li>
+              <li class="guide-step">
+                <span class="guide-step-num">3</span>
+                <div class="guide-step-body"><strong>Chat Modu Başlat</strong> düğmesine tıkla. Üst ortadaki rozet yeşil olup <code class="guide-inline-code">Twitch Canlı #kanal</code> yazdığında izleyicilerin oyları anında çalışır.</div>
+              </li>
+            </ol>
+            <div class="guide-callout">
+              <strong>Nasıl çalışır?</strong> Oyun, Twitch IRC sunucusuna (<code class="guide-inline-code">wss://irc-ws.chat.twitch.tv</code>) anonim ve salt okunur olarak bağlanır. Hesap şifresi, eklenti veya OAuth izni gerekmez.
+            </div>
+            <div class="guide-footer-actions">
+              <button type="button" id="btn-guide-apply-twitch" class="comic-btn accent-purple">Twitch Seç ve Forma Dön</button>
+            </div>
+          </div>
+
+          <!-- Kick Panel -->
+          <div id="guide-panel-kick" class="guide-panel hidden" role="tabpanel" aria-labelledby="guide-tab-kick">
+            <div class="guide-badges">
+              <span class="guide-badge">Şifre Yok</span>
+              <span class="guide-badge accent-green">Önerilen: Chatroom ID</span>
+              <span class="guide-badge accent-teal">Otomatik Anahtar Yenileme</span>
+            </div>
+            <ol class="guide-step-list">
+              <li class="guide-step">
+                <span class="guide-step-num">1</span>
+                <div class="guide-step-body">Yayın platformundan <strong>Kick</strong> sekmesini seç.</div>
+              </li>
+              <li class="guide-step">
+                <span class="guide-step-num">2</span>
+                <div class="guide-step-body"><strong>En Garantili Yöntem — Chatroom ID:</strong> Tarayıcıda <code class="guide-inline-code">https://kick.com/api/v2/channels/KANAL_ADIN</code> adresini aç, açılan metinde <code class="guide-inline-code">"chatroom":{"id":123456</code> kısmındaki sayıyı kopyalayıp kanal kutusuna yapıştır (alttaki Köprü kutusunu boş bırak).</div>
+              </li>
+              <li class="guide-step">
+                <span class="guide-step-num">3</span>
+                <div class="guide-step-body">
+                  <div><strong>Hızlı Yardımcı Kutu:</strong> Aşağıya Kick kanal adını yazarak API sayfanı tek tıkla açabilirsin.</div>
+                  <div class="guide-helper-box">
+                    <input id="guide-kick-slug" class="comic-input" type="text" placeholder="Kick kanal adın (ör: kanaladi)" maxlength="48" autocomplete="off" />
+                    <code id="guide-kick-api-url" class="guide-code">https://kick.com/api/v2/channels/kanaladi</code>
+                    <div id="guide-kick-helper-note" class="guide-helper-note">Kanal adını yaz, API sayfasını aç ve açılan sayfada "chatroom":{"id":123456} sayısını al.</div>
+                    <div class="guide-helper-row">
+                      <button type="button" id="btn-guide-kick-open" class="comic-btn accent-green">API Sayfasını Aç</button>
+                      <button type="button" id="btn-guide-kick-copy" class="comic-btn">Linki Kopyala</button>
+                    </div>
+                  </div>
+                </div>
+              </li>
+              <li class="guide-step">
+                <span class="guide-step-num">4</span>
+                <div class="guide-step-body"><strong>Alternatifler:</strong> Doğrudan Kick kanal adını da yazabilirsin; tarayıcı Cloudflare/CORS engeli çıkarırsa Chatroom ID anında bağlanır. Dilersen Köprü WebSocket kutusuna Social Stream Ninja veya yerel WS köprüsü de girebilirsin.</div>
+              </li>
+            </ol>
+            <div class="guide-footer-actions">
+              <button type="button" id="btn-guide-apply-kick" class="comic-btn accent-green">Kick Seç ve Forma Dön</button>
+            </div>
+          </div>
+
+          <!-- TikTok Panel -->
+          <div id="guide-panel-tiktok" class="guide-panel hidden" role="tabpanel" aria-labelledby="guide-tab-tiktok">
+            <div class="guide-badges">
+              <span class="guide-badge accent-pink">Yerel Köprü Gerekli</span>
+              <span class="guide-badge">TikFinity / IndoFinity / SSN</span>
+              <span class="guide-badge accent-yellow">Hediye = Sabotaj</span>
+            </div>
+            <div class="guide-callout">
+              TikTok canlı sohbeti tarayıcıdan doğrudan okunamadığı için bilgisayarda çalışan ücretsiz bir yerel WebSocket köprüsü kullanmalısın.
+            </div>
+            <ol class="guide-step-list">
+              <li class="guide-step">
+                <span class="guide-step-num">1</span>
+                <div class="guide-step-body">Bilgisayarında <strong>TikFinity</strong> (<code class="guide-inline-code">tikfinity.zerody.one</code>) veya <strong>IndoFinity</strong> uygulamasını aç ve TikTok canlı yayınına bağla.</div>
+              </li>
+              <li class="guide-step">
+                <span class="guide-step-num">2</span>
+                <div class="guide-step-body">Uygulama içinden <strong>WebSocket Sunucusunu (Port 21213)</strong> etkinleştir (<code class="guide-inline-code">ws://localhost:21213</code>).</div>
+              </li>
+              <li class="guide-step">
+                <span class="guide-step-num">3</span>
+                <div class="guide-step-body">Oyunda <strong>TikTok</strong> sekmesini seç; üst kutuya kullanıcı adını (<code class="guide-inline-code">@</code> olmadan), alttaki <strong>Köprü WebSocket</strong> kutusuna <code class="guide-inline-code">ws://localhost:21213</code> yazıp başlat.</div>
+              </li>
+            </ol>
+            <div class="guide-gift-grid">
+              <div class="guide-gift-card">
+                <span class="guide-gift-tier">1 - 9 Elmas</span>
+                <strong>!ruzgar</strong>
+                <span>Yandan rüzgar estirir</span>
+              </div>
+              <div class="guide-gift-card">
+                <span class="guide-gift-tier">10 - 49 Elmas</span>
+                <strong>!agir</strong>
+                <span>Sıraya ağır eşya yollar</span>
+              </div>
+              <div class="guide-gift-card">
+                <span class="guide-gift-tier">50+ Elmas</span>
+                <strong>!deprem</strong>
+                <span>Platformu sarsar</span>
+              </div>
+            </div>
+            <div class="guide-footer-actions">
+              <button type="button" id="btn-guide-fill-tiktok" class="comic-btn active">ws://localhost:21213 Doldur</button>
+              <button type="button" id="btn-guide-apply-tiktok" class="comic-btn accent-pink">TikTok Seç ve Forma Dön</button>
+            </div>
+          </div>
+
+          <!-- Commands & OBS Panel -->
+          <div id="guide-panel-obs" class="guide-panel hidden" role="tabpanel" aria-labelledby="guide-tab-obs">
+            <div class="guide-cmd-grid">
+              <div class="guide-cmd-card">
+                <div class="guide-cmd-title"><code class="guide-inline-code">!1</code> <code class="guide-inline-code">!2</code> <code class="guide-inline-code">!3</code></div>
+                <p>Her 10 saniyede çıkan 3 eşyadan birine oy verir. Kazanan eşyanın üzerinde seçen izleyicinin adı görünür.</p>
+              </div>
+              <div class="guide-cmd-card">
+                <div class="guide-cmd-title"><code class="guide-inline-code">!ruzgar</code> (18s bekleme)</div>
+                <p>Kuleyi sağa veya sola iten güçlü bir rüzgar dalgası başlatır.</p>
+              </div>
+              <div class="guide-cmd-card">
+                <div class="guide-cmd-title"><code class="guide-inline-code">!agir</code> (20s bekleme)</div>
+                <p>Sıradaki parçayı piyano, çapa veya buzdolabı gibi ağır bir eşyaya çevirir.</p>
+              </div>
+              <div class="guide-cmd-card">
+                <div class="guide-cmd-title"><code class="guide-inline-code">!deprem</code> (25s bekleme)</div>
+                <p>Platformu sallayarak kulenin dengesini korumayı zorlaştırır.</p>
+              </div>
+            </div>
+
+            <ol class="guide-step-list">
+              <li class="guide-step">
+                <span class="guide-step-num">1</span>
+                <div class="guide-step-body">OBS Studio içinde <strong>Kaynaklar</strong> &gt; <strong>+ (Ekle)</strong> &gt; <strong>Tarayıcı (Browser)</strong> ekle.</div>
+              </li>
+              <li class="guide-step">
+                <span class="guide-step-num">2</span>
+                <div class="guide-step-body">Genişlik <code class="guide-inline-code">1280</code>, Yükseklik <code class="guide-inline-code">720</code> (veya <code class="guide-inline-code">1920 x 1080</code>) ve kare hızını <code class="guide-inline-code">60 FPS</code> olarak ayarla.</div>
+              </li>
+              <li class="guide-step">
+                <span class="guide-step-num">3</span>
+                <div class="guide-step-body">Adres sonuna <code class="guide-inline-code">?obs=1</code> eklendiğinde arka plan tamamen şeffaf olur, menüler gizlenir ve yayın için büyük arayüz açılır.</div>
+              </li>
+            </ol>
+
+            <div class="guide-helper-box">
+              <div class="guide-helper-label">Canlı OBS Tarayıcı Kaynağı Linkin (Seçimine Göre Güncellenir):</div>
+              <code id="guide-obs-url" class="guide-code">https://SENIN-SITEN.vercel.app/?obs=1</code>
+              <div class="guide-helper-row">
+                <button type="button" id="btn-guide-copy-obs" class="comic-btn active">OBS Linkini Kopyala</button>
+              </div>
+            </div>
           </div>
         </div>
       </section>

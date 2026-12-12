@@ -115,6 +115,7 @@
 
     var ignoreRotatePrompt = false;
     var pausedByPortrait = false;
+    var pausedByGuide = false;
     var currentScale = 1;
     var currentDpr = 1;
 
@@ -972,7 +973,11 @@
 
       // Prevent long-press context menu and gesture zoom on game viewport
       document.addEventListener('contextmenu', function (ev) {
-        if (ev.target && ev.target.tagName !== 'INPUT') {
+        if (
+          ev.target &&
+          ev.target.tagName !== 'INPUT' &&
+          !(ev.target.closest && ev.target.closest('.guide-code'))
+        ) {
           ev.preventDefault();
         }
       });
@@ -992,7 +997,24 @@
           return;
         }
 
+        if (ev.code === 'Escape') {
+          if (ui && ui.isChatGuideOpen && ui.isChatGuideOpen()) {
+            ui.setChatGuideOpen(false);
+            return;
+          }
+          if (ui && ui.isSettingsOpen && ui.isSettingsOpen()) {
+            ui.setSettingsOpen(false);
+            return;
+          }
+        }
+
         if (ev.code === 'Escape' || ev.code === 'KeyP') {
+          if (
+            ui &&
+            ((ui.isChatGuideOpen && ui.isChatGuideOpen()) || (ui.isSettingsOpen && ui.isSettingsOpen()))
+          ) {
+            return;
+          }
           if (gameState === 'playing') {
             gameState = 'paused';
             ui.showScreen('pause');
@@ -1179,6 +1201,21 @@
         onCloseSettings: function () {
           ui.setSettingsOpen(false);
         },
+        onOpenChatGuide: function () {
+          if (gameState === 'playing') {
+            pausedByGuide = true;
+            gameState = 'paused';
+            updateTouchVisibility();
+          }
+        },
+        onCloseChatGuide: function () {
+          if (pausedByGuide && gameState === 'paused') {
+            pausedByGuide = false;
+            gameState = 'playing';
+            ui.showScreen('playing');
+            updateTouchVisibility();
+          }
+        },
         onTogglePause: function () {
           if (gameState === 'playing') {
             gameState = 'paused';
@@ -1311,7 +1348,7 @@
       bindInputs();
       resizeViewport();
 
-      // Load all 47 SVG data URIs while showing progress bar
+      // Load all 48 SVG data URIs while showing progress bar
       var progressPoll = global.setInterval(function () {
         ui.setLoadingProgress(Art.getLoadedCount(), Art.getTotalCount());
       }, 40);

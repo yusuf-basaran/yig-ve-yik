@@ -56,6 +56,11 @@
     var toastTimer = null;
     var voteOptionEls = [];
     var selectedPlatform = 'twitch';
+    var selectedDifficulty = 'medium';
+    var activeGuideTab = 'twitch';
+    var lastChatPlatform = 'twitch';
+    var chatGuideOpen = false;
+    var settingsOpen = false;
 
     var els = {
       loadingScreen: $('loading-screen'),
@@ -74,6 +79,7 @@
       hudModifiers: $('hud-modifiers'),
       chatStatus: $('chat-status'),
       chatStatusText: $('chat-status-text'),
+      btnHudChatGuide: $('btn-hud-chat-guide'),
       hudNextImg: $('hud-next-img'),
       hudNextName: $('hud-next-name'),
       btnSound: $('btn-sound'),
@@ -128,6 +134,11 @@
       menuBridgeRow: $('menu-bridge-row'),
       chatBridgeInput: $('chat-bridge-input'),
       chatPlatformHint: $('chat-platform-hint'),
+      btnMenuChatGuide: $('btn-menu-chat-guide'),
+      btnMenuChatGuideLabel: $('btn-menu-chat-guide-label'),
+      menuGuideIcon: $('menu-guide-icon'),
+      btnMenuObsGuide: $('btn-menu-obs-guide'),
+      menuObsGuideIcon: $('menu-obs-guide-icon'),
       btnPlayChat: $('btn-play-chat'),
       btnMenuSettings: $('btn-menu-settings'),
       btnMenuFullscreen: $('btn-menu-fullscreen'),
@@ -145,12 +156,38 @@
       setDifficulty: $('set-difficulty'),
       setTouch: $('set-touch'),
       setPlatform: $('set-platform'),
+      btnSetChatGuide: $('btn-set-chat-guide'),
+      btnSetChatGuideLabel: $('btn-set-chat-guide-label'),
+      setGuideIcon: $('set-guide-icon'),
       setBridgeRow: $('set-bridge-row'),
       setBridge: $('set-bridge'),
       setChannel: $('set-channel'),
       btnSetConnect: $('btn-set-connect'),
       btnSetDisconnect: $('btn-set-disconnect'),
       btnSettingsClose: $('btn-settings-close'),
+
+      chatGuideOverlay: $('chat-guide-overlay'),
+      guideHeaderIcon: $('guide-header-icon'),
+      btnGuideClose: $('btn-guide-close'),
+      guideTabTwitch: $('guide-tab-twitch'),
+      guideTabKick: $('guide-tab-kick'),
+      guideTabTiktok: $('guide-tab-tiktok'),
+      guideTabObs: $('guide-tab-obs'),
+      guidePanelTwitch: $('guide-panel-twitch'),
+      guidePanelKick: $('guide-panel-kick'),
+      guidePanelTiktok: $('guide-panel-tiktok'),
+      guidePanelObs: $('guide-panel-obs'),
+      guideKickSlug: $('guide-kick-slug'),
+      guideKickApiUrl: $('guide-kick-api-url'),
+      guideKickHelperNote: $('guide-kick-helper-note'),
+      btnGuideKickOpen: $('btn-guide-kick-open'),
+      btnGuideKickCopy: $('btn-guide-kick-copy'),
+      btnGuideApplyTwitch: $('btn-guide-apply-twitch'),
+      btnGuideApplyKick: $('btn-guide-apply-kick'),
+      btnGuideApplyTiktok: $('btn-guide-apply-tiktok'),
+      btnGuideFillTiktok: $('btn-guide-fill-tiktok'),
+      guideObsUrl: $('guide-obs-url'),
+      btnGuideCopyObs: $('btn-guide-copy-obs'),
 
       pauseOverlay: $('pause-overlay'),
       btnResume: $('btn-resume'),
@@ -195,6 +232,10 @@
       if (els.endRecordStar && uris.icon_star) els.endRecordStar.src = uris.icon_star;
       if (els.menuSigIcon && uris.icon_signature) els.menuSigIcon.src = uris.icon_signature;
       if (els.watermarkSigIcon && uris.icon_signature) els.watermarkSigIcon.src = uris.icon_signature;
+      if (els.menuGuideIcon && uris.icon_help) els.menuGuideIcon.src = uris.icon_help;
+      if (els.menuObsGuideIcon && uris.icon_help) els.menuObsGuideIcon.src = uris.icon_help;
+      if (els.setGuideIcon && uris.icon_help) els.setGuideIcon.src = uris.icon_help;
+      if (els.guideHeaderIcon && uris.icon_help) els.guideHeaderIcon.src = uris.icon_help;
 
       if (credits) {
         if (els.menuCreditLink && credits.url) {
@@ -213,6 +254,10 @@
       setPlatformIcon(els.platBtnTwitch, uris.icon_platform_twitch);
       setPlatformIcon(els.platBtnKick, uris.icon_platform_kick);
       setPlatformIcon(els.platBtnTiktok, uris.icon_platform_tiktok);
+      setPlatformIcon(els.guideTabTwitch, uris.icon_platform_twitch);
+      setPlatformIcon(els.guideTabKick, uris.icon_platform_kick);
+      setPlatformIcon(els.guideTabTiktok, uris.icon_platform_tiktok);
+      setPlatformIcon(els.guideTabObs, uris.icon_chat);
       if (els.votePlatformImg && uris.icon_platform_twitch) {
         els.votePlatformImg.src = uris.icon_platform_twitch;
       }
@@ -280,8 +325,9 @@
     }
 
     function setSettingsOpen(open) {
+      settingsOpen = !!open;
       if (els.settingsOverlay) {
-        els.settingsOverlay.classList.toggle('hidden', !open);
+        els.settingsOverlay.classList.toggle('hidden', !settingsOpen);
       }
     }
 
@@ -361,9 +407,14 @@
       if (!els.chatStatus || !els.chatStatusText) return;
       var plat = normalizePlatform(platform || selectedPlatform);
       var platLabel = (PLATFORM_META[plat] && PLATFORM_META[plat].label) || 'Twitch';
+      lastChatPlatform = plat;
       if (status === 'idle') {
         els.chatStatus.className = 'chat-pill status-idle hidden';
         els.chatStatusText.textContent = 'Sohbet: Kapalı';
+        if (els.btnHudChatGuide) {
+          els.btnHudChatGuide.classList.remove('needs-help');
+          els.btnHudChatGuide.textContent = '?';
+        }
         return;
       }
       els.chatStatus.className = 'chat-pill status-' + status + ' plat-' + plat;
@@ -375,6 +426,15 @@
       else if (status === 'bridge_wait') label = platLabel + ': Köprü WS bekleniyor';
       else if (status === 'error') label = platLabel + ' bağlantı hatası';
       els.chatStatusText.textContent = label;
+      if (els.btnHudChatGuide) {
+        var needsHelp =
+          status === 'cors_hint' ||
+          status === 'bridge_wait' ||
+          status === 'reconnecting' ||
+          status === 'error';
+        els.btnHudChatGuide.classList.toggle('needs-help', needsHelp);
+        els.btnHudChatGuide.textContent = needsHelp ? 'Rehber ?' : '?';
+      }
     }
 
     function updateVotePanel(visible, poll) {
@@ -486,6 +546,173 @@
       }
     }
 
+    function fallbackCopyText(text, successMsg) {
+      try {
+        var ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.left = '-9999px';
+        ta.style.top = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        ta.setSelectionRange(0, text.length);
+        var ok = false;
+        try {
+          ok = document.execCommand('copy');
+        } catch (err) {
+          ok = false;
+        }
+        document.body.removeChild(ta);
+        showToast(ok ? successMsg : 'Kopyalanamadı — metni elle seçip kopyala', ok ? 'win' : 'danger');
+      } catch (err2) {
+        showToast('Kopyalanamadı — metni elle seçip kopyala', 'danger');
+      }
+    }
+
+    function copyTextToClipboard(text, successMsg) {
+      var val = String(text || '');
+      if (!val) return;
+      if (global.navigator && global.navigator.clipboard && global.navigator.clipboard.writeText) {
+        global.navigator.clipboard.writeText(val).then(
+          function () {
+            showToast(successMsg, 'win');
+          },
+          function () {
+            fallbackCopyText(val, successMsg);
+          }
+        );
+      } else {
+        fallbackCopyText(val, successMsg);
+      }
+    }
+
+    function sanitizeKickSlugForApi(raw) {
+      var s = String(raw || '').trim();
+      s = s.replace(/^https?:\/\/(www\.)?kick\.com\//i, '');
+      s = s.replace(/^@+/, '');
+      s = s.split(/[/?#\s]/)[0] || '';
+      return s.replace(/[^a-zA-Z0-9_-]/g, '');
+    }
+
+    function updateKickApiHelper() {
+      var rawVal = els.guideKickSlug ? els.guideKickSlug.value : '';
+      var slug = sanitizeKickSlugForApi(rawVal);
+      var isNumericId = /^\d{4,}$/.test(slug);
+      var displaySlug = !slug || isNumericId ? 'kanaladi' : slug;
+      if (els.guideKickApiUrl) {
+        els.guideKickApiUrl.textContent = 'https://kick.com/api/v2/channels/' + displaySlug;
+      }
+      if (els.guideKickHelperNote) {
+        if (isNumericId) {
+          els.guideKickHelperNote.textContent =
+            'Girdiğin sayı (' + slug + ') zaten bir Chatroom ID gibi görünüyor! Bunu doğrudan Kick kanal kutusuna yazabilirsin.';
+        } else if (slug) {
+          els.guideKickHelperNote.textContent =
+            '"API Sayfasını Aç" ile açılan metinde "chatroom":{"id":123456} sayısını bul ve kanal kutusuna yapıştır.';
+        } else {
+          els.guideKickHelperNote.textContent =
+            'Kanal adını yaz, API sayfasını aç ve açılan sayfada "chatroom":{"id":123456} sayısını al.';
+        }
+      }
+      return { slug: slug, isNumericId: isNumericId };
+    }
+
+    function buildObsPreviewUrl() {
+      var loc = global.location;
+      var base =
+        loc && (loc.protocol === 'http:' || loc.protocol === 'https:')
+          ? loc.origin + loc.pathname
+          : 'https://SENIN-SITEN.vercel.app/';
+      var qs = new URLSearchParams();
+      qs.set('obs', '1');
+
+      var rawCh = settingsOpen
+        ? (els.setChannel && els.setChannel.value) || (els.twitchInput && els.twitchInput.value) || ''
+        : (els.twitchInput && els.twitchInput.value) || (els.setChannel && els.setChannel.value) || '';
+      var rawBr = settingsOpen
+        ? (els.setBridge && els.setBridge.value) || (els.chatBridgeInput && els.chatBridgeInput.value) || ''
+        : (els.chatBridgeInput && els.chatBridgeInput.value) || (els.setBridge && els.setBridge.value) || '';
+
+      var cleanCh = YigYik.Chat
+        ? YigYik.Chat.sanitizeChannel(rawCh, selectedPlatform)
+        : String(rawCh || '').trim();
+      var cleanBr = YigYik.Chat
+        ? YigYik.Chat.sanitizeBridgeUrl(rawBr)
+        : String(rawBr || '').trim();
+
+      if (cleanCh || (selectedPlatform !== 'twitch' && cleanBr)) {
+        qs.set('platform', selectedPlatform);
+        if (cleanCh) qs.set('channel', cleanCh);
+        if (selectedPlatform !== 'twitch' && cleanBr) qs.set('bridge', cleanBr);
+      }
+      if (selectedDifficulty && selectedDifficulty !== 'medium') {
+        qs.set('difficulty', selectedDifficulty);
+      }
+      return base + '?' + qs.toString();
+    }
+
+    function updateObsPreviewUrl() {
+      if (els.guideObsUrl) {
+        els.guideObsUrl.textContent = buildObsPreviewUrl();
+      }
+    }
+
+    function setGuideTab(tab) {
+      var target = String(tab || '').toLowerCase();
+      if (target !== 'kick' && target !== 'tiktok' && target !== 'obs') {
+        target = 'twitch';
+      }
+      activeGuideTab = target;
+
+      var entries = [
+        { id: 'twitch', btn: els.guideTabTwitch, panel: els.guidePanelTwitch },
+        { id: 'kick', btn: els.guideTabKick, panel: els.guidePanelKick },
+        { id: 'tiktok', btn: els.guideTabTiktok, panel: els.guidePanelTiktok },
+        { id: 'obs', btn: els.guideTabObs, panel: els.guidePanelObs }
+      ];
+      for (var i = 0; i < entries.length; i++) {
+        var isActive = entries[i].id === target;
+        if (entries[i].btn) {
+          entries[i].btn.classList.toggle('active', isActive);
+          entries[i].btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+        }
+        if (entries[i].panel) {
+          entries[i].panel.classList.toggle('hidden', !isActive);
+        }
+      }
+
+      if (target === 'kick' && els.guideKickSlug && !els.guideKickSlug.value.trim()) {
+        var existingCh =
+          (els.twitchInput && els.twitchInput.value) ||
+          (els.setChannel && els.setChannel.value) ||
+          '';
+        var cleanExisting = sanitizeKickSlugForApi(existingCh);
+        if (cleanExisting && !/^\d{4,}$/.test(cleanExisting)) {
+          els.guideKickSlug.value = cleanExisting;
+        }
+      }
+      updateKickApiHelper();
+      updateObsPreviewUrl();
+    }
+
+    function setChatGuideOpen(open, initialTab) {
+      var nextOpen = !!open;
+      var wasOpen = chatGuideOpen;
+      chatGuideOpen = nextOpen;
+      if (els.chatGuideOverlay) {
+        els.chatGuideOverlay.classList.toggle('hidden', !nextOpen);
+      }
+      if (nextOpen) {
+        setGuideTab(initialTab || selectedPlatform || 'twitch');
+      }
+      if (nextOpen && !wasOpen && h.onOpenChatGuide) {
+        h.onOpenChatGuide();
+      } else if (!nextOpen && wasOpen && h.onCloseChatGuide) {
+        h.onCloseChatGuide();
+      }
+    }
+
     function setSelectedDifficulty(difficulty) {
       var diffId =
         typeof YigYik.sanitizeDifficulty === 'function'
@@ -495,6 +722,7 @@
         typeof YigYik.getDifficultyConfig === 'function'
           ? YigYik.getDifficultyConfig(diffId)
           : null;
+      selectedDifficulty = diffId;
 
       var btns = [
         { el: els.diffBtnEasy, id: 'easy' },
@@ -515,6 +743,7 @@
       if (els.diffSummaryText && diffCfg && diffCfg.summary) {
         els.diffSummaryText.textContent = diffCfg.summary;
       }
+      updateObsPreviewUrl();
     }
 
     function setSelectedPlatform(platform) {
@@ -546,6 +775,12 @@
       if (els.chatPlatformHint) {
         els.chatPlatformHint.textContent = meta.hint;
       }
+      if (els.btnMenuChatGuideLabel) {
+        els.btnMenuChatGuideLabel.textContent = meta.label + ' Nasıl Bağlanır?';
+      }
+      if (els.btnSetChatGuideLabel) {
+        els.btnSetChatGuideLabel.textContent = meta.label + ' Rehberi';
+      }
       if (els.menuBridgeRow) {
         els.menuBridgeRow.classList.toggle('hidden', !meta.showBridge);
       }
@@ -558,6 +793,7 @@
       if (els.setBridge) {
         els.setBridge.placeholder = meta.bridgePlaceholder;
       }
+      updateObsPreviewUrl();
     }
 
     function syncSettingsControls(cfg) {
@@ -577,6 +813,7 @@
         els.chatBridgeInput.value = cfg.bridgeUrl;
       }
       document.body.classList.toggle('streamer-mode', !!cfg.streamerMode);
+      updateObsPreviewUrl();
     }
 
     function setFullscreenSupported(supported) {
@@ -655,6 +892,10 @@
         els.btnPlayChat.addEventListener('click', triggerMenuChatStart);
       }
       if (els.twitchInput) {
+        els.twitchInput.addEventListener('input', function () {
+          if (els.setChannel) els.setChannel.value = els.twitchInput.value;
+          updateObsPreviewUrl();
+        });
         els.twitchInput.addEventListener('keydown', function (ev) {
           if (ev.key === 'Enter') {
             ev.preventDefault();
@@ -665,12 +906,145 @@
       if (els.chatBridgeInput) {
         els.chatBridgeInput.addEventListener('input', function () {
           if (els.setBridge) els.setBridge.value = els.chatBridgeInput.value;
+          updateObsPreviewUrl();
         });
         els.chatBridgeInput.addEventListener('keydown', function (ev) {
           if (ev.key === 'Enter') {
             ev.preventDefault();
             triggerMenuChatStart();
           }
+        });
+      }
+
+      if (els.btnMenuChatGuide) {
+        els.btnMenuChatGuide.addEventListener('click', function () {
+          setChatGuideOpen(true, selectedPlatform);
+        });
+      }
+      if (els.btnMenuObsGuide) {
+        els.btnMenuObsGuide.addEventListener('click', function () {
+          setChatGuideOpen(true, 'obs');
+        });
+      }
+      if (els.btnSetChatGuide) {
+        els.btnSetChatGuide.addEventListener('click', function () {
+          setChatGuideOpen(true, selectedPlatform);
+        });
+      }
+      if (els.btnHudChatGuide) {
+        els.btnHudChatGuide.addEventListener('click', function (ev) {
+          ev.stopPropagation();
+          setChatGuideOpen(true, lastChatPlatform || selectedPlatform);
+        });
+      }
+      if (els.btnGuideClose) {
+        els.btnGuideClose.addEventListener('click', function () {
+          setChatGuideOpen(false);
+        });
+      }
+      if (els.chatGuideOverlay) {
+        els.chatGuideOverlay.addEventListener('click', function (ev) {
+          if (ev.target === els.chatGuideOverlay) {
+            setChatGuideOpen(false);
+          }
+        });
+      }
+
+      var guideTabs = [els.guideTabTwitch, els.guideTabKick, els.guideTabTiktok, els.guideTabObs];
+      for (var gt = 0; gt < guideTabs.length; gt++) {
+        (function (btn) {
+          if (!btn) return;
+          btn.addEventListener('click', function () {
+            var tab = btn.getAttribute('data-guide-tab') || 'twitch';
+            setGuideTab(tab);
+          });
+        })(guideTabs[gt]);
+      }
+
+      if (els.guideKickSlug) {
+        els.guideKickSlug.addEventListener('input', updateKickApiHelper);
+      }
+      if (els.btnGuideKickOpen) {
+        els.btnGuideKickOpen.addEventListener('click', function () {
+          var info = updateKickApiHelper();
+          if (!info.slug) {
+            showToast('Lütfen önce Kick kanal adını yaz', 'danger');
+            return;
+          }
+          if (info.isNumericId) {
+            showToast('Bu zaten Chatroom ID! Doğrudan Kick kutusuna yazabilirsin.', 'info');
+            return;
+          }
+          var apiUrl = 'https://kick.com/api/v2/channels/' + info.slug;
+          var win = global.open(apiUrl, '_blank', 'noopener,noreferrer');
+          if (!win) {
+            copyTextToClipboard(apiUrl, 'Pop-up engellendi; API linki kopyalandı!');
+          }
+        });
+      }
+      if (els.btnGuideKickCopy) {
+        els.btnGuideKickCopy.addEventListener('click', function () {
+          updateKickApiHelper();
+          var apiUrl = els.guideKickApiUrl ? els.guideKickApiUrl.textContent : '';
+          copyTextToClipboard(apiUrl, 'Kick API linki kopyalandı!');
+        });
+      }
+
+      function applyGuidePlatformAndFocus(plat) {
+        setSelectedPlatform(plat);
+        if (h.onSettingChange) h.onSettingChange('platform', plat);
+        setChatGuideOpen(false);
+        var focusTarget = null;
+        if (settingsOpen && els.setChannel) {
+          focusTarget = els.setChannel;
+        } else if (
+          els.menuOverlay &&
+          !els.menuOverlay.classList.contains('hidden') &&
+          els.twitchInput
+        ) {
+          focusTarget = els.twitchInput;
+        }
+        if (focusTarget) {
+          try {
+            focusTarget.focus();
+          } catch (err) {
+            // Ignore focus error
+          }
+        }
+      }
+
+      if (els.btnGuideApplyTwitch) {
+        els.btnGuideApplyTwitch.addEventListener('click', function () {
+          applyGuidePlatformAndFocus('twitch');
+        });
+      }
+      if (els.btnGuideApplyKick) {
+        els.btnGuideApplyKick.addEventListener('click', function () {
+          applyGuidePlatformAndFocus('kick');
+        });
+      }
+      if (els.btnGuideApplyTiktok) {
+        els.btnGuideApplyTiktok.addEventListener('click', function () {
+          applyGuidePlatformAndFocus('tiktok');
+        });
+      }
+      if (els.btnGuideFillTiktok) {
+        els.btnGuideFillTiktok.addEventListener('click', function () {
+          var defaultBridge = 'ws://localhost:21213';
+          setSelectedPlatform('tiktok');
+          if (els.chatBridgeInput) els.chatBridgeInput.value = defaultBridge;
+          if (els.setBridge) els.setBridge.value = defaultBridge;
+          if (h.onSettingChange) {
+            h.onSettingChange('platform', 'tiktok');
+            h.onSettingChange('bridgeUrl', defaultBridge);
+          }
+          updateObsPreviewUrl();
+          showToast('TikFinity köprü adresi dolduruldu!', 'win');
+        });
+      }
+      if (els.btnGuideCopyObs) {
+        els.btnGuideCopyObs.addEventListener('click', function () {
+          copyTextToClipboard(buildObsPreviewUrl(), 'OBS tarayıcı kaynağı linki kopyalandı!');
         });
       }
 
@@ -805,6 +1179,7 @@
       if (els.setBridge) {
         els.setBridge.addEventListener('input', function () {
           if (els.chatBridgeInput) els.chatBridgeInput.value = els.setBridge.value;
+          updateObsPreviewUrl();
         });
         els.setBridge.addEventListener('keydown', function (ev) {
           if (ev.key === 'Enter') {
@@ -814,6 +1189,10 @@
         });
       }
       if (els.setChannel) {
+        els.setChannel.addEventListener('input', function () {
+          if (els.twitchInput) els.twitchInput.value = els.setChannel.value;
+          updateObsPreviewUrl();
+        });
         els.setChannel.addEventListener('keydown', function (ev) {
           if (ev.key === 'Enter') {
             ev.preventDefault();
@@ -865,6 +1244,13 @@
       hideLoading: hideLoading,
       showScreen: showScreen,
       setSettingsOpen: setSettingsOpen,
+      setChatGuideOpen: setChatGuideOpen,
+      isChatGuideOpen: function () {
+        return chatGuideOpen;
+      },
+      isSettingsOpen: function () {
+        return settingsOpen;
+      },
       setSelectedDifficulty: setSelectedDifficulty,
       setSelectedPlatform: setSelectedPlatform,
       updateLives: updateLives,
