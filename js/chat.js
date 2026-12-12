@@ -59,6 +59,36 @@
     }
   }
 
+  var RETIRED_KICK_KEYS = { '32cbd69e4b950bf97679': true };
+
+  function getKickPusherDefaults() {
+    var storage = YigYik.Storage;
+    var cachedKey = storage ? String(storage.get('kickPusherKey', '') || '').trim() : '';
+    var cachedCluster = storage ? String(storage.get('kickPusherCluster', '') || '').trim() : '';
+    var cfgKey = (CONFIG && CONFIG.chat && CONFIG.chat.kickPusherKey) || '34bf7a0ff419a2a775b9';
+    var cfgCluster = (CONFIG && CONFIG.chat && CONFIG.chat.kickPusherCluster) || 'us2';
+    if (RETIRED_KICK_KEYS[cachedKey]) cachedKey = '';
+    return {
+      key: cachedKey || cfgKey,
+      cluster: cachedCluster || cfgCluster
+    };
+  }
+
+  function makeClientUuid() {
+    if (global.crypto && typeof global.crypto.randomUUID === 'function') {
+      try {
+        return global.crypto.randomUUID();
+      } catch (err) {
+        // Fallback below
+      }
+    }
+    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) {
+      var r = (Math.random() * 16) | 0;
+      var v = c === 'x' ? r : (r & 0x3) | 0x8;
+      return v.toString(16);
+    });
+  }
+
   function createChatClient(callbacks) {
     var cb = callbacks || {};
     var ws = null;
@@ -74,6 +104,11 @@
     var activeRng = null;
     var connectionEpoch = 0;
     var everConnectedInSession = false;
+    var activeKickIds = null;
+    var activeKickPusherKey = '';
+    var healedKickKeyInSession = false;
+    var fatalSocketRejection = false;
+    var subscribedOnSocket = false;
 
     var pollState = {
       active: false,
@@ -294,36 +329,100 @@
       return tryNext(0);
     }
 
-    function negotiateKickRealtime(channelId) {
-      if (!global.fetch || !channelId) return Promise.resolve(null);
-      return global
-        .fetch('https://web.kick.com/api/v1/realtime/channels/' + encodeURIComponent(channelId) + '/chat/connection', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: '{}'
-        })
-        .then(function (res) {
-          if (!res.ok) return null;
-          return res.json();
-        })
-        .then(function (json) {
-          if (!json) return null;
-          var d = json.data || json;
-          if (d && d.url && d.provider === 'centrifugo') {
-            return { provider: 'centrifugo', url: d.url, token: d.token || '' };
-          }
-          if (d && (d.key || d.app_key)) {
+    function parseRealtimeDescriptor(json) {
+      if (!json) return null;
+      var d = json.data || json;
+      if (d && Array.isArray(d.connections)) {
+        for (var i = 0; i < d.connections.length; i += 1) {
+          var c = d.connections[i];
+          if (!c) continue;
+          var creds = c.credentials || c;
+          if (c.provider === 'pusher' && (creds.app_key || creds.key)) {
             return {
               provider: 'pusher',
-              key: d.key || d.app_key,
-              cluster: d.cluster || 'us2'
+              key: creds.app_key || creds.key,
+              cluster: creds.cluster || 'us2'
             };
           }
-          return null;
+          if (c.provider === 'centrifugo' && creds.url) {
+            return {
+              provider: 'centrifugo',
+              url: creds.url,
+              token: creds.token || ''
+            };
+          }
+        }
+      }
+      if (d && d.url && d.provider === 'centrifugo') {
+        return { provider: 'centrifugo', url: d.url, token: d.token || '' };
+      }
+      if (d && (d.key || d.app_key)) {
+        return {
+          provider: 'pusher',
+          key: d.key || d.app_key,
+          cluster: d.cluster || 'us2'
+        };
+      }
+      return null;
+    }
+
+    function requestKickRealtimeUrl(url, payload) {
+      return global
+        .fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: payload
         })
+        .then(function (res) {
+          if (!res || !res.ok) return null;
+          return res.json();
+        })
+        .then(parseRealtimeDescriptor)
         .catch(function () {
           return null;
         });
+    }
+
+    function negotiateKickRealtime(channelId) {
+      if (!global.fetch) return Promise.resolve(null);
+      var payload = JSON.stringify({
+        client: { id: makeClientUuid(), type: 'web' },
+        capabilities: { accepted_providers: [{ provider: 'pusher' }] }
+      });
+      return requestKickRealtimeUrl('https://web.kick.com/api/v1/realtime/connection', payload).then(function (descriptor) {
+        if (descriptor) return descriptor;
+        if (!channelId) return null;
+        return requestKickRealtimeUrl(
+          'https://web.kick.com/api/v1/realtime/channels/' + encodeURIComponent(channelId) + '/chat/connection',
+          payload
+        );
+      });
+    }
+
+    function sendKickPusherSubscribes() {
+      if (subscribedOnSocket || !ws || ws.readyState !== 1 || !activeKickIds || !activeKickIds.chatroomId) {
+        return;
+      }
+      subscribedOnSocket = true;
+      try {
+        ws.send(
+          JSON.stringify({
+            event: 'pusher:subscribe',
+            data: { auth: '', channel: 'chatrooms.' + activeKickIds.chatroomId + '.v2' }
+          })
+        );
+        if (activeKickIds.channelId) {
+          ws.send(
+            JSON.stringify({
+              event: 'pusher:subscribe',
+              data: { auth: '', channel: 'channel.' + activeKickIds.channelId }
+            })
+          );
+        }
+      } catch (err) {
+        subscribedOnSocket = false;
+        scheduleReconnect();
+      }
     }
 
     function openKickRealtimeSocket(epoch, ids, descriptor) {
@@ -334,19 +433,26 @@
         return;
       }
 
+      activeKickIds = ids || null;
+      fatalSocketRejection = false;
+      subscribedOnSocket = false;
+
       var useCentrifugo = descriptor && descriptor.provider === 'centrifugo' && descriptor.url;
       var wsUrl;
       if (useCentrifugo) {
+        activeKickPusherKey = '';
         wsUrl = descriptor.url;
       } else {
-        var key = (descriptor && descriptor.key) || '32cbd69e4b950bf97679';
-        var cluster = (descriptor && descriptor.cluster) || 'us2';
+        var defaults = getKickPusherDefaults();
+        var key = (descriptor && descriptor.key) || (defaults && defaults.key) || '34bf7a0ff419a2a775b9';
+        var cluster = (descriptor && descriptor.cluster) || (defaults && defaults.cluster) || 'us2';
+        activeKickPusherKey = key;
         wsUrl =
           'wss://ws-' +
           cluster +
           '.pusher.com/app/' +
           encodeURIComponent(key) +
-          '?protocol=7&client=js&version=8.4.0&flash=false';
+          '?protocol=7&client=js&version=8.4.0-rc2&flash=false';
       }
 
       var roomLabel = channel || ('#' + ids.chatroomId);
@@ -379,26 +485,7 @@
           return;
         }
 
-        // Pusher subscribe & 30s heartbeat
-        try {
-          ws.send(
-            JSON.stringify({
-              event: 'pusher:subscribe',
-              data: { auth: '', channel: 'chatrooms.' + ids.chatroomId + '.v2' }
-            })
-          );
-          if (ids.channelId) {
-            ws.send(
-              JSON.stringify({
-                event: 'pusher:subscribe',
-                data: { auth: '', channel: 'channel.' + ids.channelId }
-              })
-            );
-          }
-        } catch (err) {
-          scheduleReconnect();
-        }
-
+        // Wait for pusher:connection_established before subscribing; start 30s heartbeat
         keepaliveTimer = global.setInterval(function () {
           if (ws && ws.readyState === 1) {
             try {
@@ -424,6 +511,9 @@
           keepaliveTimer = null;
         }
         ws = null;
+        if (fatalSocketRejection) {
+          return;
+        }
         if (shouldStayConnected) {
           scheduleReconnect();
         } else {
@@ -434,7 +524,7 @@
 
     function startKickTransport(epoch) {
       if (bridgeUrl) {
-        openJsonBridgeSocket(epoch, bridgeUrl, channel || 'Kick Köprü', 'reconnecting');
+        openJsonBridgeSocket(epoch, bridgeUrl, channel || 'Kick Köprü', 'bridge_wait');
         return;
       }
 
@@ -452,10 +542,7 @@
           setStatus('cors_hint', 'Chatroom ID veya WS Köprüsü gerekli');
           return;
         }
-        negotiateKickRealtime(ids.channelId).then(function (descriptor) {
-          if (epoch !== connectionEpoch || !shouldStayConnected) return;
-          openKickRealtimeSocket(epoch, ids, descriptor);
-        });
+        openKickRealtimeSocket(epoch, ids, null);
       });
     }
 
@@ -566,16 +653,60 @@
         }
         return;
       }
-      if (
-        frame.event === 'pusher:connection_established' ||
-        frame.event === 'pusher_internal:subscription_succeeded'
-      ) {
+      if (frame.event === 'pusher:connection_established') {
+        sendKickPusherSubscribes();
+        reconnectAttempt = 0;
+        everConnectedInSession = true;
+        setStatus('connected', labelHint || channel);
+        return;
+      }
+      if (frame.event === 'pusher_internal:subscription_succeeded') {
         reconnectAttempt = 0;
         everConnectedInSession = true;
         setStatus('connected', labelHint || channel);
         return;
       }
       if (frame.event === 'pusher:error') {
+        var errData = frame.data;
+        if (typeof errData === 'string') {
+          try {
+            errData = JSON.parse(errData);
+          } catch (err) {
+            errData = {};
+          }
+        }
+        errData = errData || {};
+        var errCode = Number(errData.code || 0);
+        if (errCode >= 4000 && errCode <= 4099) {
+          fatalSocketRejection = true;
+          closeSocketOnly();
+          if (!healedKickKeyInSession && activeKickIds) {
+            healedKickKeyInSession = true;
+            setStatus('connecting', 'Anahtar yenileniyor...');
+            var epochSnapshot = connectionEpoch;
+            negotiateKickRealtime(activeKickIds.channelId).then(function (descriptor) {
+              if (epochSnapshot !== connectionEpoch || !shouldStayConnected) return;
+              if (
+                descriptor &&
+                ((descriptor.provider === 'centrifugo' && descriptor.url) ||
+                  (descriptor.key &&
+                    descriptor.key !== activeKickPusherKey &&
+                    !RETIRED_KICK_KEYS[descriptor.key]))
+              ) {
+                if (descriptor.provider !== 'centrifugo' && YigYik.Storage) {
+                  YigYik.Storage.set('kickPusherKey', descriptor.key);
+                  YigYik.Storage.set('kickPusherCluster', descriptor.cluster || 'us2');
+                }
+                openKickRealtimeSocket(epochSnapshot, activeKickIds, descriptor);
+              } else {
+                setStatus('cors_hint', 'Kick anahtarı reddedildi (' + errCode + ') — WS köprüsü gerekli');
+              }
+            });
+          } else {
+            setStatus('cors_hint', 'Kick anahtarı reddedildi (' + errCode + ') — WS köprüsü gerekli');
+          }
+          return;
+        }
         setStatus('cors_hint', 'WS Köprüsü veya yeni kanal gerekli');
         return;
       }
@@ -837,6 +968,11 @@
       shouldStayConnected = true;
       everConnectedInSession = false;
       reconnectAttempt = 0;
+      activeKickIds = null;
+      activeKickPusherKey = '';
+      healedKickKeyInSession = false;
+      fatalSocketRejection = false;
+      subscribedOnSocket = false;
 
       startVote(activeRng);
       openTransport(connectionEpoch);
@@ -849,6 +985,11 @@
       channel = '';
       bridgeUrl = '';
       everConnectedInSession = false;
+      activeKickIds = null;
+      activeKickPusherKey = '';
+      healedKickKeyInSession = false;
+      fatalSocketRejection = false;
+      subscribedOnSocket = false;
       pollState.active = false;
       clearTimers();
       closeSocketOnly();

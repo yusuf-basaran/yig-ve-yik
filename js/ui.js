@@ -371,7 +371,7 @@
       if (status === 'connecting') label = platLabel + ' bağlanıyor...';
       else if (status === 'connected') label = platLabel + ' Canlı ' + (detail || '');
       else if (status === 'reconnecting') label = platLabel + ' yeniden bağlanıyor (' + (detail || '...') + ')';
-      else if (status === 'cors_hint') label = 'Kick: Chatroom ID / köprü gerekli';
+      else if (status === 'cors_hint') label = 'Kick: ' + (detail || 'Chatroom ID / köprü gerekli');
       else if (status === 'bridge_wait') label = platLabel + ': Köprü WS bekleniyor';
       else if (status === 'error') label = platLabel + ' bağlantı hatası';
       els.chatStatusText.textContent = label;

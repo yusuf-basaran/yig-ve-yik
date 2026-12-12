@@ -82,6 +82,8 @@
     chat: {
       voteDurationSec: 10,
       voteOptionsCount: 3,
+      kickPusherKey: '34bf7a0ff419a2a775b9',
+      kickPusherCluster: 'us2',
       cooldowns: {
         ruzgar: 18,
         deprem: 25,
