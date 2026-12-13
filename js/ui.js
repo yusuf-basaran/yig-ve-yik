@@ -55,6 +55,7 @@
     var h = handlers || {};
     var toastTimer = null;
     var voteOptionEls = [];
+    var eventChipEls = [];
     var selectedPlatform = 'twitch';
     var selectedDifficulty = 'medium';
     var activeGuideTab = 'twitch';
@@ -98,9 +99,10 @@
       voteTimerFill: $('vote-timer-fill'),
       voteTimerText: $('vote-timer-text'),
       voteCards: $('vote-cards'),
-      sabotageRuzgar: $('sab-ruzgar'),
-      sabotageDeprem: $('sab-deprem'),
-      sabotageAgir: $('sab-agir'),
+      eventVoteTitle: $('event-vote-title'),
+      eventVoteStatus: $('event-vote-status'),
+      eventTimerFill: $('event-timer-fill'),
+      eventVoteGrid: $('event-vote-grid'),
       voteGiftChip: $('vote-gift-chip'),
 
       touchControls: $('touch-controls'),
@@ -299,6 +301,51 @@
           });
         }
       }
+
+      // Build 9 Olay Oylaması event chips dynamically from YigYik.CONFIG.chat.events
+      if (els.eventVoteGrid) {
+        els.eventVoteGrid.innerHTML = '';
+        eventChipEls = [];
+        var evDefs =
+          (YigYik.CONFIG && YigYik.CONFIG.chat && Array.isArray(YigYik.CONFIG.chat.events) && YigYik.CONFIG.chat.events) ||
+          [];
+        for (var k = 0; k < evDefs.length; k++) {
+          var def = evDefs[k];
+          if (!def) continue;
+          var chip = document.createElement('div');
+          chip.className = 'event-chip' + (def.kind === 'help' ? ' is-help' : '');
+          chip.setAttribute('data-event-id', def.id);
+          chip.title = def.label;
+
+          var top = document.createElement('div');
+          top.className = 'event-chip-top';
+          var cmdEl = document.createElement('span');
+          cmdEl.className = 'event-chip-cmd';
+          cmdEl.textContent = def.shortLabel || def.cmd || ('!' + def.id);
+          var countEl = document.createElement('span');
+          countEl.className = 'event-chip-count';
+          countEl.textContent = '0';
+          top.appendChild(cmdEl);
+          top.appendChild(countEl);
+
+          var bar = document.createElement('div');
+          bar.className = 'event-chip-bar';
+          var fill = document.createElement('div');
+          fill.className = 'event-chip-fill';
+          bar.appendChild(fill);
+
+          chip.appendChild(top);
+          chip.appendChild(bar);
+          els.eventVoteGrid.appendChild(chip);
+
+          eventChipEls.push({
+            id: def.id,
+            root: chip,
+            count: countEl,
+            fill: fill
+          });
+        }
+      }
     }
 
     function setLoadingProgress(loaded, total) {
@@ -397,8 +444,27 @@
         var tags = [];
         if (data.windLabel) tags.push('<span class="mod-chip wind">' + data.windLabel + '</span>');
         if (data.slippery) tags.push('<span class="mod-chip slip">Kaygan Zemin</span>');
-        if (data.quakeActive) tags.push('<span class="mod-chip quake">Deprem!</span>');
+        if (data.quakeActive) {
+          var qt = data.quakeTime > 0 ? ' ' + Math.ceil(data.quakeTime) + 's' : '';
+          tags.push('<span class="mod-chip quake">Deprem' + qt + '!</span>');
+        }
+        if (data.iceActive) {
+          tags.push('<span class="mod-chip ice">Buz Devri ' + Math.ceil(data.iceTime || 0) + 's</span>');
+        }
+        if (data.bouncyActive) {
+          tags.push('<span class="mod-chip bounce">Trambolin ' + Math.ceil(data.bouncyTime || 0) + 's</span>');
+        }
+        if (data.spaceActive) {
+          tags.push('<span class="mod-chip space">Ay Yerçekimi ' + Math.ceil(data.spaceTime || 0) + 's</span>');
+        }
+        if (data.invertActive) {
+          tags.push('<span class="mod-chip invert">Ters Kontrol ' + Math.ceil(data.invertTime || 0) + 's</span>');
+        }
+        if (data.shieldActive) {
+          tags.push('<span class="mod-chip shield">Kalkan ' + Math.ceil(data.shieldTime || 0) + 's</span>');
+        }
         if (data.heavyQueued) tags.push('<span class="mod-chip heavy">Ağır Eşya!</span>');
+        if (data.giantQueued) tags.push('<span class="mod-chip giant">Dev Eşya!</span>');
         els.hudModifiers.innerHTML = tags.join('');
       }
     }
@@ -477,18 +543,43 @@
         el.fill.style.width = share + '%';
       }
 
-      if (poll.cooldowns) {
-        updateCooldownChip(els.sabotageRuzgar, '!ruzgar', poll.cooldowns.ruzgar);
-        updateCooldownChip(els.sabotageDeprem, '!deprem', poll.cooldowns.deprem);
-        updateCooldownChip(els.sabotageAgir, '!agir', poll.cooldowns.agir);
+      var ep = poll.eventPoll;
+      if (ep) {
+        if (els.eventVoteStatus) {
+          if (ep.phase === 'voting') {
+            els.eventVoteStatus.textContent = Math.ceil(ep.timeLeft) + 's • ' + ep.totalVotes + ' oy';
+            els.eventVoteStatus.className = 'event-vote-status voting';
+          } else if (ep.phase === 'cooldown') {
+            els.eventVoteStatus.textContent = 'Bekleme ' + Math.ceil(ep.cooldownLeft) + 's';
+            els.eventVoteStatus.className = 'event-vote-status cooldown';
+          } else {
+            els.eventVoteStatus.textContent = 'Komut yaz!';
+            els.eventVoteStatus.className = 'event-vote-status ready';
+          }
+        }
+        if (els.eventTimerFill) {
+          var evPct = 0;
+          if (ep.phase === 'voting' && ep.duration > 0) {
+            evPct = Math.max(0, Math.min(100, (ep.timeLeft / ep.duration) * 100));
+          } else if (ep.phase === 'cooldown' && ep.cooldownDuration > 0) {
+            evPct = Math.max(0, Math.min(100, (ep.cooldownLeft / ep.cooldownDuration) * 100));
+          }
+          els.eventTimerFill.style.width = evPct + '%';
+          els.eventTimerFill.classList.toggle('cooldown', ep.phase === 'cooldown');
+          els.eventTimerFill.classList.toggle('voting', ep.phase === 'voting');
+        }
+        var evCounts = ep.counts || {};
+        var isCooling = ep.phase === 'cooldown';
+        for (var eIdx = 0; eIdx < eventChipEls.length; eIdx++) {
+          var ce = eventChipEls[eIdx];
+          var c = evCounts[ce.id] || 0;
+          var sharePct = ep.totalVotes > 0 ? Math.round((c / ep.totalVotes) * 100) : 0;
+          ce.count.textContent = String(c);
+          ce.fill.style.width = sharePct + '%';
+          ce.root.classList.toggle('leading', !isCooling && ep.leaderId === ce.id && c > 0);
+          ce.root.classList.toggle('cooldown', isCooling);
+        }
       }
-    }
-
-    function updateCooldownChip(el, label, cd) {
-      if (!el) return;
-      var ready = !cd || cd <= 0;
-      el.textContent = ready ? label + ' Hazır' : label + ' ' + cd + 's';
-      el.classList.toggle('ready', ready);
     }
 
     function showToast(message, variant) {

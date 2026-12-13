@@ -99,7 +99,28 @@
     var sabotageWindTimer = 0;
     var sabotageWindForce = 0;
     var sabotageQuakeTimer = 0;
+    var sabotageIceTimer = 0;
+    var sabotageBounceTimer = 0;
+    var sabotageSpaceTimer = 0;
+    var sabotageInvertTimer = 0;
+    var sabotageShieldTimer = 0;
     var heavySabotageQueue = [];
+    var giantSabotageQueue = [];
+
+    function resetSabotageState() {
+      windTimer = 0;
+      windForce = 0;
+      sabotageWindTimer = 0;
+      sabotageWindForce = 0;
+      sabotageQuakeTimer = 0;
+      sabotageIceTimer = 0;
+      sabotageBounceTimer = 0;
+      sabotageSpaceTimer = 0;
+      sabotageInvertTimer = 0;
+      sabotageShieldTimer = 0;
+      heavySabotageQueue = [];
+      giantSabotageQueue = [];
+    }
 
     // Input flags
     var keys = Object.create(null);
@@ -184,12 +205,15 @@
         }
       }
       var picked = activeRng.pick(pool) || list[0];
-      return { item: picked, viewerName: '', viewerPlatform: '', isHeavySabotage: false };
+      return { item: picked, viewerName: '', viewerPlatform: '', isHeavySabotage: false, scale: 1 };
     }
 
     function pullNextQueueEntry() {
       if (heavySabotageQueue.length > 0) {
         return heavySabotageQueue.shift();
+      }
+      if (giantSabotageQueue.length > 0) {
+        return giantSabotageQueue.shift();
       }
       if (playMode === 'chat' && chatQueue.length > 0) {
         return chatQueue.shift();
@@ -381,10 +405,10 @@
       dropCooldown = 0.25;
       windTimer = 0;
       windForce = 0;
-      sabotageWindTimer = 0;
-      sabotageWindForce = 0;
-      sabotageQuakeTimer = 0;
-      heavySabotageQueue = [];
+      resetSabotageState();
+      if (chat && chat.resetEventVote) {
+        chat.resetEventVote();
+      }
       chatQueue = [];
       particles = [];
       replayFrames = [];
@@ -436,7 +460,9 @@
       celebrationTimer = 0;
       dropperX = LOGICAL_W * 0.5;
       dropCooldown = 0.25;
+      resetSabotageState();
       physics.reset(true);
+      physics.setGravity(activeDiff.gravity);
       advanceItemQueue();
       gameState = 'playing';
       ui.showToast('TUR ' + round + ' BAŞLADI! Zorluk arttı!', 'info');
@@ -488,14 +514,17 @@
       Audio.playDrop();
 
       var slipperyRound = isSlipperyNow();
+      var itemScale = currentQueueEntry.scale || 1;
       physics.spawnItem(currentQueueEntry.item, dropperX, CONFIG.physics.dropY, dropperAngle, {
         viewerName: currentQueueEntry.viewerName,
         viewerPlatform: currentQueueEntry.viewerPlatform || '',
         isHeavySabotage: currentQueueEntry.isHeavySabotage,
-        slippery: slipperyRound
+        slippery: slipperyRound,
+        scale: itemScale
       });
 
-      var dropBase = 25 + (currentQueueEntry.isHeavySabotage ? 35 : 0);
+      var isSpecialDrop = !!(currentQueueEntry.isHeavySabotage || itemScale > 1.05);
+      var dropBase = 25 + (isSpecialDrop ? 35 : 0);
       score += Math.round(dropBase * activeDiff.scoreMul);
       dropCooldown = 0.42;
       advanceItemQueue();
@@ -524,7 +553,19 @@
         windLabel: windLabel,
         slippery: isSlipperyNow(),
         quakeActive: sabotageQuakeTimer > 0,
-        heavyQueued: heavySabotageQueue.length > 0
+        quakeTime: sabotageQuakeTimer,
+        iceActive: sabotageIceTimer > 0,
+        iceTime: sabotageIceTimer,
+        bouncyActive: sabotageBounceTimer > 0,
+        bouncyTime: sabotageBounceTimer,
+        spaceActive: sabotageSpaceTimer > 0,
+        spaceTime: sabotageSpaceTimer,
+        invertActive: sabotageInvertTimer > 0,
+        invertTime: sabotageInvertTimer,
+        shieldActive: sabotageShieldTimer > 0,
+        shieldTime: sabotageShieldTimer,
+        heavyQueued: heavySabotageQueue.length > 0,
+        giantQueued: giantSabotageQueue.length > 0
       });
 
       var showVote = playMode === 'chat' || chat.isActive();
@@ -541,6 +582,7 @@
           x: entry.body.position.x,
           y: entry.body.position.y,
           angle: entry.body.angle,
+          scale: entry.scale || 1,
           offsetX: entry.spriteOffsetX,
           offsetY: entry.spriteOffsetY,
           viewerName: entry.viewerName,
@@ -597,7 +639,12 @@
       }
 
       if (gameState === 'roundWin') {
-        physics.step(fixedDtMs, { swayMul: 0.4, swaySpeedMul: 0.6 });
+        physics.step(fixedDtMs, {
+          gravity: activeDiff.gravity,
+          swayMul: 0.4,
+          swaySpeedMul: 0.6,
+          shieldActive: true
+        });
         celebrationTimer -= dtSec;
         if (celebrationTimer <= 0) {
           startNextRound();
@@ -630,18 +677,21 @@
 
       if (gameState !== 'playing') return;
 
-      // Dropper controls
+      // Dropper controls (inverted during !ters)
       if (dropCooldown > 0) dropCooldown = Math.max(0, dropCooldown - dtSec);
 
+      var invertMul = sabotageInvertTimer > 0 ? -1 : 1;
       var moveDir = 0;
       if (keys.ArrowLeft || keys.KeyA || touchState.left) moveDir -= 1;
       if (keys.ArrowRight || keys.KeyD || touchState.right) moveDir += 1;
+      moveDir *= invertMul;
       dropperX = clamp(dropperX + moveDir * CONFIG.gameplay.spawnMoveSpeed * dtSec, 220, LOGICAL_W - 220);
 
       var rotDir = 0;
       if (keys.KeyQ || keys.ArrowUp) rotDir -= 1;
       if (keys.KeyE || keys.KeyW) rotDir += 1;
       rotDir += touchState.rotDir;
+      rotDir *= invertMul;
       if (rotDir !== 0) {
         dropperAngle += rotDir * 2.1 * dtSec;
       }
@@ -664,22 +714,43 @@
         windForce = 0;
       }
 
-      // Sabotage timers
+      // Sabotage & support timers
       if (sabotageWindTimer > 0) sabotageWindTimer = Math.max(0, sabotageWindTimer - dtSec);
-      if (sabotageQuakeTimer > 0) sabotageQuakeTimer = Math.max(0, sabotageQuakeTimer - dtSec);
+      if (sabotageQuakeTimer > 0) {
+        sabotageQuakeTimer = Math.max(0, sabotageQuakeTimer - dtSec);
+        if (!settings.lowFx && Math.random() < 0.18) {
+          spawnBurstParticles(
+            CONFIG.physics.platformPivotX + (Math.random() - 0.5) * 240,
+            CONFIG.physics.platformPivotY + 8,
+            2,
+            ['fx_dust'],
+            0.55
+          );
+        }
+      }
+      if (sabotageIceTimer > 0) sabotageIceTimer = Math.max(0, sabotageIceTimer - dtSec);
+      if (sabotageBounceTimer > 0) sabotageBounceTimer = Math.max(0, sabotageBounceTimer - dtSec);
+      if (sabotageSpaceTimer > 0) sabotageSpaceTimer = Math.max(0, sabotageSpaceTimer - dtSec);
+      if (sabotageInvertTimer > 0) sabotageInvertTimer = Math.max(0, sabotageInvertTimer - dtSec);
+      if (sabotageShieldTimer > 0) sabotageShieldTimer = Math.max(0, sabotageShieldTimer - dtSec);
 
       var activeWind = sabotageWindTimer > 0 ? sabotageWindForce : windForce;
       var roundQuake = round >= activeDiff.hazardStartRound && Math.sin(totalElapsed * 0.55) > 0.92 ? 0.018 : 0;
       var activeQuake = sabotageQuakeTimer > 0 ? 0.042 : roundQuake;
       var slipperyRound = isSlipperyNow();
+      var shieldMul = sabotageShieldTimer > 0 ? 0.15 : 1.0;
 
       physics.step(fixedDtMs, {
-        swayMul: activeDiff.swayMul * (1 + (round - 1) * 0.24),
+        gravity: activeDiff.gravity * (sabotageSpaceTimer > 0 ? 0.36 : 1.0),
+        swayMul: activeDiff.swayMul * (1 + (round - 1) * 0.24) * shieldMul,
         swaySpeedMul: activeDiff.swaySpeedMul * (1 + (round - 1) * 0.12),
-        weightTiltMul: activeDiff.weightTiltMul,
+        weightTiltMul: activeDiff.weightTiltMul * (sabotageShieldTimer > 0 ? 0.25 : 1.0),
         windForce: activeWind,
         quakeAmp: activeQuake,
-        slippery: slipperyRound
+        slippery: slipperyRound,
+        iceActive: sabotageIceTimer > 0,
+        bouncyActive: sabotageBounceTimer > 0,
+        shieldActive: sabotageShieldTimer > 0
       });
 
       // Target hold check (stable above target line)
@@ -712,6 +783,28 @@
       recordReplaySnapshot(targetY, sunsetProg);
     }
 
+    function drawDropperBadge(text, bx, by, bgColor, fgColor) {
+      ctx.save();
+      ctx.font = '900 12px "Trebuchet MS", sans-serif';
+      var padX = 8;
+      var w = Math.ceil(ctx.measureText(text).width) + padX * 2;
+      var h = 21;
+      var rx = clamp(bx - w * 0.5, 16, LOGICAL_W - w - 16);
+      var ry = clamp(by - h * 0.5, 58, LOGICAL_H - h - 16);
+      ctx.fillStyle = bgColor;
+      ctx.strokeStyle = CONFIG.palette.ink;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.roundRect(rx, ry, w, h, 8);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = fgColor;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, rx + w * 0.5, ry + h * 0.5 + 0.5);
+      ctx.restore();
+    }
+
     function renderScene() {
       if (!ctx) return;
 
@@ -727,6 +820,12 @@
       var isReplay = gameState === 'gameOver' && replayFrames.length > 1;
       var frame = isReplay ? replayFrames[replayIndex] : null;
 
+      ctx.save();
+      if (gameState === 'playing' && sabotageQuakeTimer > 0 && !settings.lowFx && !isReplay) {
+        var quakeMag = Math.min(5, sabotageQuakeTimer * 1.4);
+        ctx.translate(Math.sin(t * 58) * quakeMag, Math.cos(t * 47) * quakeMag * 0.7);
+      }
+
       var sunsetProgress = frame
         ? frame.sunsetProgress
         : clamp(1 - roundTimeLeft / activeDiff.roundDurationSec + (round - 1) * 0.12, 0, 1);
@@ -735,13 +834,32 @@
         Art.drawBackground(ctx, LOGICAL_W, LOGICAL_H, sunsetProgress, t, { lowFx: settings.lowFx });
       }
 
+      if (gameState === 'playing' && sabotageSpaceTimer > 0) {
+        var starCount = settings.lowFx ? 4 : 10;
+        ctx.save();
+        for (var st = 0; st < starCount; st++) {
+          var sx = 120 + ((st * 119 + t * 28 * (st % 2 === 0 ? 1 : -0.7)) % (LOGICAL_W - 240));
+          if (sx < 120) sx += LOGICAL_W - 240;
+          var sy = 105 + ((st * 67 + Math.sin(t * 2 + st) * 18) % 340);
+          var pulseR = 2.6 + Math.sin(t * 5 + st * 1.3) * 1.1;
+          ctx.fillStyle = st % 2 === 0 ? '#FFE68A' : '#FFF8E7';
+          ctx.strokeStyle = CONFIG.palette.ink;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.arc(sx, sy, Math.max(1.5, pulseR), 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
       var targetY = frame ? frame.targetLineY : getTargetLineY();
       if (gameState !== 'menu') {
         var holdProg = gameState === 'roundWin' ? 1 : clamp(holdTimer / activeDiff.holdDurationSec, 0, 1);
         Art.drawTargetLine(ctx, targetY, LOGICAL_W, holdProg, t);
       }
 
-      // Draw swaying platform base + plank
+      // Draw swaying platform base + plank + active platform effect overlays
       var baseImg = Art.images.platform_base;
       var plankImg = Art.images.platform_plank;
       var platX = frame ? frame.platformX : physics.platform.position.x;
@@ -755,6 +873,51 @@
         ctx.translate(platX, CONFIG.physics.platformPivotY);
         ctx.rotate(platAngle);
         ctx.drawImage(plankImg, -170, -18, 340, 44);
+
+        if (gameState === 'playing' && sabotageShieldTimer > 0) {
+          ctx.save();
+          ctx.strokeStyle = '#0EAD69';
+          ctx.lineWidth = 7;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(-176, 30);
+          ctx.quadraticCurveTo(0, 46, 176, 30);
+          ctx.stroke();
+          ctx.strokeStyle = '#7CEAD0';
+          ctx.lineWidth = 3;
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        if (gameState === 'playing' && sabotageBounceTimer > 0) {
+          var bPulse = 0.72 + 0.28 * Math.sin(t * 14);
+          ctx.save();
+          ctx.fillStyle = 'rgba(255, 210, 63, ' + bPulse.toFixed(2) + ')';
+          ctx.strokeStyle = CONFIG.palette.ink;
+          ctx.lineWidth = 2.5;
+          ctx.fillRect(-164, -22, 328, 8);
+          ctx.strokeRect(-164, -22, 328, 8);
+          ctx.restore();
+        }
+
+        if (gameState === 'playing' && sabotageIceTimer > 0) {
+          ctx.save();
+          ctx.fillStyle = 'rgba(199, 238, 255, 0.86)';
+          ctx.strokeStyle = '#4EA8DE';
+          ctx.lineWidth = 2.5;
+          ctx.fillRect(-166, -21, 332, 11);
+          ctx.strokeRect(-166, -21, 332, 11);
+          if (!settings.lowFx) {
+            ctx.fillStyle = '#FFF8E7';
+            for (var ic = -130; ic <= 130; ic += 65) {
+              ctx.beginPath();
+              ctx.arc(ic + Math.sin(t * 4 + ic) * 4, -24, 3, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+          ctx.restore();
+        }
+
         ctx.restore();
       }
 
@@ -789,9 +952,10 @@
       if (frame) {
         for (var r = 0; r < frame.items.length; r++) {
           var ri = frame.items[r];
-          Art.drawItemSprite(ctx, ri.item, ri.x, ri.y, ri.angle, ri.mood, eyeLookOpts, ri.offsetX, ri.offsetY);
+          var rScale = ri.scale || 1;
+          Art.drawItemSprite(ctx, ri.item, ri.x, ri.y, ri.angle, ri.mood, eyeLookOpts, ri.offsetX, ri.offsetY, rScale);
           if (ri.viewerName) {
-            Art.drawViewerTag(ctx, ri.x, ri.y - ri.item.height * 0.48, ri.viewerName, {
+            Art.drawViewerTag(ctx, ri.x, ri.y - ri.item.height * rScale * 0.48, ri.viewerName, {
               platform: ri.viewerPlatform || settings.platform,
               streamerMode: settings.streamerMode,
               lowFx: settings.lowFx
@@ -803,6 +967,7 @@
         for (var i = 0; i < activeItems.length; i++) {
           var entry = activeItems[i];
           var b = entry.body;
+          var eScale = entry.scale || 1;
           var mood = computeEntryMood(entry);
           Art.drawItemSprite(
             ctx,
@@ -813,10 +978,11 @@
             mood,
             eyeLookOpts,
             entry.spriteOffsetX,
-            entry.spriteOffsetY
+            entry.spriteOffsetY,
+            eScale
           );
           if (entry.viewerName) {
-            Art.drawViewerTag(ctx, b.position.x, b.position.y - entry.item.height * 0.48, entry.viewerName, {
+            Art.drawViewerTag(ctx, b.position.x, b.position.y - entry.item.height * eScale * 0.48, entry.viewerName, {
               platform: entry.viewerPlatform || settings.platform,
               streamerMode: settings.streamerMode,
               lowFx: settings.lowFx
@@ -828,12 +994,13 @@
       // Draw active hanging dropper item + subtle drop guide
       if (gameState === 'playing' && currentQueueEntry) {
         var cur = currentQueueEntry.item;
+        var curScale = currentQueueEntry.scale || 1;
         ctx.save();
         ctx.setLineDash([7, 7]);
         ctx.strokeStyle = 'rgba(27, 27, 47, 0.35)';
         ctx.lineWidth = 2.5;
         ctx.beginPath();
-        ctx.moveTo(dropperX, CONFIG.physics.dropY + cur.height * 0.45);
+        ctx.moveTo(dropperX, CONFIG.physics.dropY + cur.height * curScale * 0.45);
         ctx.lineTo(dropperX, CONFIG.physics.platformPivotY - 20);
         ctx.stroke();
         ctx.setLineDash([]);
@@ -843,7 +1010,7 @@
         ctx.lineWidth = 4;
         ctx.beginPath();
         ctx.moveTo(dropperX, 0);
-        ctx.lineTo(dropperX, CONFIG.physics.dropY - cur.height * 0.42);
+        ctx.lineTo(dropperX, CONFIG.physics.dropY - cur.height * curScale * 0.42);
         ctx.stroke();
         ctx.restore();
 
@@ -855,14 +1022,14 @@
           lookX: 0,
           lookY: 0.65,
           blink: blink
-        });
+        }, 0, 0, curScale);
         ctx.restore();
 
         if (currentQueueEntry.viewerName) {
           Art.drawViewerTag(
             ctx,
             dropperX,
-            CONFIG.physics.dropY - cur.height * 0.48,
+            CONFIG.physics.dropY - cur.height * curScale * 0.48,
             currentQueueEntry.viewerName,
             {
               platform: currentQueueEntry.viewerPlatform || settings.platform,
@@ -870,6 +1037,15 @@
               lowFx: settings.lowFx
             }
           );
+        }
+
+        if (sabotageInvertTimer > 0) {
+          drawDropperBadge('<-> TERS KONTROL', dropperX, CONFIG.physics.dropY - cur.height * curScale * 0.48 - 28, '#540D6E', '#FFF8E7');
+        }
+        if (curScale > 1.05) {
+          drawDropperBadge('DEV 1.45x!', dropperX + 68, CONFIG.physics.dropY + 6, '#FFD23F', '#1B1B2F');
+        } else if (currentQueueEntry.isHeavySabotage) {
+          drawDropperBadge('AĞIR!', dropperX + 60, CONFIG.physics.dropY + 6, '#EE4266', '#FFF8E7');
         }
       }
 
@@ -907,6 +1083,8 @@
         ctx.drawImage(cImg, LOGICAL_W * 0.5 - cw * 0.5 + sx, LOGICAL_H * 0.34 - ch * 0.5 + sy, cw, ch);
         ctx.restore();
       }
+
+      ctx.restore();
     }
 
     // Fixed-timestep rAF loop (60 Hz accumulator)
@@ -960,7 +1138,8 @@
       if (!canvas) return LOGICAL_W * 0.5;
       var rect = canvas.getBoundingClientRect();
       if (!rect.width) return LOGICAL_W * 0.5;
-      return clamp(((clientX - rect.left) / rect.width) * LOGICAL_W, 220, LOGICAL_W - 220);
+      var lx = clamp(((clientX - rect.left) / rect.width) * LOGICAL_W, 220, LOGICAL_W - 220);
+      return sabotageInvertTimer > 0 ? LOGICAL_W - lx : lx;
     }
 
     function bindInputs() {
@@ -1080,7 +1259,9 @@
           function (ev) {
             if (gameState !== 'playing') return;
             ev.preventDefault();
-            dropperAngle += (ev.deltaY > 0 ? 1 : -1) * CONFIG.gameplay.rotateStepRad;
+            var wDir = ev.deltaY > 0 ? 1 : -1;
+            if (sabotageInvertTimer > 0) wDir = -wDir;
+            dropperAngle += wDir * CONFIG.gameplay.rotateStepRad;
             Audio.playRotate();
           },
           { passive: false }
@@ -1100,6 +1281,14 @@
       document.addEventListener('fullscreenchange', resizeViewport);
     }
 
+    function getEventLabel(cmdId) {
+      var list = (CONFIG.chat && CONFIG.chat.events) || [];
+      for (var i = 0; i < list.length; i++) {
+        if (list[i].id === cmdId) return list[i].label;
+      }
+      return '!' + cmdId;
+    }
+
     function init() {
       if (isObsMode) {
         document.documentElement.classList.add('obs-mode');
@@ -1115,6 +1304,9 @@
         onVoteUpdate: function (poll) {
           ui.updateVotePanel(playMode === 'chat' || chat.isActive(), poll);
         },
+        onEventVoteStart: function () {
+          ui.showToast('Olay Oylaması Başladı! (' + ((CONFIG.chat && CONFIG.chat.eventVoteDurationSec) || 10) + 's)', 'info');
+        },
         onVoteComplete: function (result) {
           if (!result || !result.item) return;
           Audio.playVoteWin();
@@ -1123,7 +1315,8 @@
             item: result.item,
             viewerName: result.viewerName || '',
             viewerPlatform: plat,
-            isHeavySabotage: false
+            isHeavySabotage: false,
+            scale: 1
           });
           if (chatQueue.length > 3) {
             chatQueue.shift();
@@ -1136,14 +1329,16 @@
           var m = meta || {};
           var plat = m.platform || settings.platform;
           var giftNote = m.giftName ? m.giftName + ' hediyesiyle ' : '';
+          var evLabel = getEventLabel(cmd);
+          var variant = cmd === 'denge' ? 'win' : 'danger';
           Audio.playSabotage(cmd);
+
           if (cmd === 'ruzgar') {
-            sabotageWindForce = (Math.random() < 0.5 ? -1 : 1) * 3.1;
-            sabotageWindTimer = 6.0;
-            ui.showToast(username + ' ' + giftNote + '!ruzgar attı!', 'danger');
+            sabotageWindForce = (Math.random() < 0.5 ? -1 : 1) * 3.8;
+            sabotageWindTimer = 7.0;
           } else if (cmd === 'deprem') {
-            sabotageQuakeTimer = 4.5;
-            ui.showToast(username + ' ' + giftNote + '!deprem attı!', 'danger');
+            sabotageQuakeTimer = 5.0;
+            spawnBurstParticles(CONFIG.physics.platformPivotX, CONFIG.physics.platformPivotY, 10, ['fx_dust', 'fx_starburst'], 1.2);
           } else if (cmd === 'agir') {
             var heavyPool = ['piano', 'anchor', 'fridge', 'brick'];
             var pickId = heavyPool[Math.floor(Math.random() * heavyPool.length)];
@@ -1153,10 +1348,44 @@
                 item: heavyItem,
                 viewerName: username,
                 viewerPlatform: plat,
-                isHeavySabotage: true
+                isHeavySabotage: true,
+                scale: 1
               });
-              ui.showToast(username + ' ' + giftNote + '!agir eşya yolladı!', 'danger');
             }
+          } else if (cmd === 'buz') {
+            sabotageIceTimer = 8.0;
+            spawnBurstParticles(CONFIG.physics.platformPivotX, CONFIG.physics.platformPivotY - 25, 10, ['fx_dust'], 1.1);
+          } else if (cmd === 'zipla') {
+            sabotageBounceTimer = 7.0;
+            physics.triggerBouncePulse(3.4);
+            spawnBurstParticles(CONFIG.physics.platformPivotX, CONFIG.physics.platformPivotY - 20, 12, ['fx_starburst'], 1.3);
+          } else if (cmd === 'dev') {
+            var devPool = YigYik.ITEMS;
+            var devItem = devPool[Math.floor(Math.random() * devPool.length)];
+            if (devItem) {
+              giantSabotageQueue.push({
+                item: devItem,
+                viewerName: username,
+                viewerPlatform: plat,
+                isHeavySabotage: false,
+                scale: 1.45
+              });
+            }
+          } else if (cmd === 'uzay') {
+            sabotageSpaceTimer = 8.0;
+            spawnBurstParticles(LOGICAL_W * 0.5, LOGICAL_H * 0.45, 12, ['fx_starburst'], 1.1);
+          } else if (cmd === 'ters') {
+            sabotageInvertTimer = 7.0;
+          } else if (cmd === 'denge') {
+            sabotageShieldTimer = 7.0;
+            spawnConfettiRain(18);
+          }
+
+          if (m.fromEventVote) {
+            var who = username ? ' (' + username + ')' : '';
+            ui.showToast('Sohbet seçti (' + (m.votes || 0) + ' oy): ' + evLabel + who, variant);
+          } else {
+            ui.showToast((username || 'İzleyici') + ' ' + giftNote + '!' + cmd + ' (' + evLabel + ') attı!', variant);
           }
         }
       });

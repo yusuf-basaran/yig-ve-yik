@@ -127,11 +127,18 @@
           <div id="vote-timer-fill" class="vote-timer-fill"></div>
         </div>
         <div id="vote-cards" class="vote-cards"></div>
-        <div class="sabotage-row">
-          <span id="sab-ruzgar" class="sab-chip ready">!ruzgar Hazır</span>
-          <span id="sab-deprem" class="sab-chip ready">!deprem Hazır</span>
-          <span id="sab-agir" class="sab-chip ready">!agir Hazır</span>
-          <span id="vote-gift-chip" class="sab-chip gift-chip hidden">Hediye = Sabotaj!</span>
+        <div class="event-vote-section">
+          <div class="event-vote-head">
+            <span id="event-vote-title">Olay Oylaması (En Çok Oy Kazanır)</span>
+            <span id="event-vote-status" class="event-vote-status">Komut yaz!</span>
+          </div>
+          <div class="vote-timer-track event-timer-track">
+            <div id="event-timer-fill" class="vote-timer-fill event-timer-fill"></div>
+          </div>
+          <div id="event-vote-grid" class="event-vote-grid"></div>
+          <div class="event-vote-foot">
+            <span id="vote-gift-chip" class="sab-chip gift-chip hidden">Hediye = Anında Sabotaj!</span>
+          </div>
         </div>
       </aside>
 
@@ -424,17 +431,27 @@
               <div class="guide-gift-card">
                 <span class="guide-gift-tier">1 - 9 Elmas</span>
                 <strong>!ruzgar</strong>
-                <span>Yandan rüzgar estirir</span>
+                <span>Yandan rüzgâr estirir</span>
               </div>
               <div class="guide-gift-card">
-                <span class="guide-gift-tier">10 - 49 Elmas</span>
+                <span class="guide-gift-tier">10 - 29 Elmas</span>
                 <strong>!agir</strong>
-                <span>Sıraya ağır eşya yollar</span>
+                <span>Ağır eşya yollar</span>
               </div>
               <div class="guide-gift-card">
-                <span class="guide-gift-tier">50+ Elmas</span>
+                <span class="guide-gift-tier">30 - 49 Elmas</span>
+                <strong>!buz</strong>
+                <span>Buz Devri başlatır</span>
+              </div>
+              <div class="guide-gift-card">
+                <span class="guide-gift-tier">50 - 99 Elmas</span>
                 <strong>!deprem</strong>
                 <span>Platformu sarsar</span>
+              </div>
+              <div class="guide-gift-card">
+                <span class="guide-gift-tier">100+ Elmas</span>
+                <strong>!dev</strong>
+                <span>Dev 1.45x eşya atar</span>
               </div>
             </div>
             <div class="guide-footer-actions">
@@ -447,20 +464,48 @@
           <div id="guide-panel-obs" class="guide-panel hidden" role="tabpanel" aria-labelledby="guide-tab-obs">
             <div class="guide-cmd-grid">
               <div class="guide-cmd-card">
-                <div class="guide-cmd-title"><code class="guide-inline-code">!1</code> <code class="guide-inline-code">!2</code> <code class="guide-inline-code">!3</code></div>
-                <p>Her 10 saniyede çıkan 3 eşyadan birine oy verir. Kazanan eşyanın üzerinde seçen izleyicinin adı görünür.</p>
+                <div class="guide-cmd-title"><code class="guide-inline-code">!1</code> <code class="guide-inline-code">!2</code> <code class="guide-inline-code">!3</code> (Eşya Oylaması)</div>
+                <p>Her 10 saniyede çıkan 3 eşyadan birine oy verir; kazanan eşyanın üstünde izleyici adı yazar.</p>
               </div>
               <div class="guide-cmd-card">
-                <div class="guide-cmd-title"><code class="guide-inline-code">!ruzgar</code> (18s bekleme)</div>
-                <p>Kuleyi sağa veya sola iten güçlü bir rüzgar dalgası başlatır.</p>
+                <div class="guide-cmd-title">Olay Oylaması (10s Oylama + 8s Bekleme)</div>
+                <p>İzleyiciler olay komutu yazdığında 10s oylama başlar ve <strong>en çok oy alan olay</strong> çalışır.</p>
               </div>
               <div class="guide-cmd-card">
-                <div class="guide-cmd-title"><code class="guide-inline-code">!agir</code> (20s bekleme)</div>
-                <p>Sıradaki parçayı piyano, çapa veya buzdolabı gibi ağır bir eşyaya çevirir.</p>
+                <div class="guide-cmd-title"><code class="guide-inline-code">!ruzgar</code> / <code class="guide-inline-code">!firtina</code></div>
+                <p>Kuleyi sağa veya sola iten güçlü rüzgâr fırtınası başlatır.</p>
               </div>
               <div class="guide-cmd-card">
-                <div class="guide-cmd-title"><code class="guide-inline-code">!deprem</code> (25s bekleme)</div>
-                <p>Platformu sallayarak kulenin dengesini korumayı zorlaştırır.</p>
+                <div class="guide-cmd-title"><code class="guide-inline-code">!deprem</code> / <code class="guide-inline-code">!sarsinti</code></div>
+                <p>Platformu sallayıp tüm kulenin dengesini bozmaya çalışır.</p>
+              </div>
+              <div class="guide-cmd-card">
+                <div class="guide-cmd-title"><code class="guide-inline-code">!agir</code></div>
+                <p>Sıraya piyano, çapa veya buzdolabı gibi ağır eşya yollar.</p>
+              </div>
+              <div class="guide-cmd-card">
+                <div class="guide-cmd-title"><code class="guide-inline-code">!buz</code> / <code class="guide-inline-code">!kaygan</code></div>
+                <p>8 saniye boyunca platformu ve eşyaları buz gibi kaygan yapar.</p>
+              </div>
+              <div class="guide-cmd-card">
+                <div class="guide-cmd-title"><code class="guide-inline-code">!zipla</code> / <code class="guide-inline-code">!sek</code></div>
+                <p>Platformu tramboline çevirip mevcut kuleyi yukarı zıplatır.</p>
+              </div>
+              <div class="guide-cmd-card">
+                <div class="guide-cmd-title"><code class="guide-inline-code">!dev</code> / <code class="guide-inline-code">!buyuk</code></div>
+                <p>Sıradaki eşyayı 1.45x boyutta dev bir blok olarak yollar.</p>
+              </div>
+              <div class="guide-cmd-card">
+                <div class="guide-cmd-title"><code class="guide-inline-code">!uzay</code> / <code class="guide-inline-code">!yercekimi</code></div>
+                <p>8 saniye boyunca Ay yerçekimi uygulayıp eşyaları hafifletir.</p>
+              </div>
+              <div class="guide-cmd-card">
+                <div class="guide-cmd-title"><code class="guide-inline-code">!ters</code> / <code class="guide-inline-code">!karistir</code></div>
+                <p>7 saniye boyunca oyuncunun yön ve döndürme kontrollerini ters çevirir.</p>
+              </div>
+              <div class="guide-cmd-card is-help">
+                <div class="guide-cmd-title"><code class="guide-inline-code">!denge</code> / <code class="guide-inline-code">!kalkan</code> (Destek)</div>
+                <p>İzleyici yardımı: 7 saniye platformu sabitler ve tutuşu artırır!</p>
               </div>
             </div>
 

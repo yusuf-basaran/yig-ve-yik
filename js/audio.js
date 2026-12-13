@@ -188,10 +188,36 @@
     },
     playSabotage: function (kind) {
       if (kind === 'ruzgar') {
-        playNoiseBurst({ filterType: 'bandpass', filterFreq: 760, duration: 0.42, gain: 0.16 });
+        playNoiseBurst({ filterType: 'bandpass', filterFreq: 760, duration: 0.44, gain: 0.17 });
       } else if (kind === 'deprem') {
-        playNoiseBurst({ filterType: 'lowpass', filterFreq: 210, duration: 0.5, gain: 0.22 });
-        playTone({ type: 'sine', freqStart: 75, freqEnd: 42, duration: 0.45, gain: 0.16 });
+        playNoiseBurst({ filterType: 'lowpass', filterFreq: 210, duration: 0.52, gain: 0.24 });
+        playTone({ type: 'sine', freqStart: 78, freqEnd: 38, duration: 0.48, gain: 0.18 });
+      } else if (kind === 'agir') {
+        playTone({ type: 'square', freqStart: 190, freqEnd: 78, duration: 0.22, gain: 0.12 });
+        playNoiseBurst({ filterType: 'lowpass', filterFreq: 320, duration: 0.18, delay: 0.04, gain: 0.14 });
+      } else if (kind === 'buz') {
+        var icy = [1318.5, 1760.0, 2093.0];
+        for (var i = 0; i < icy.length; i++) {
+          playTone({ type: 'sine', freqStart: icy[i], freqEnd: icy[i] * 1.05, duration: 0.13, delay: i * 0.065, gain: 0.11 });
+        }
+      } else if (kind === 'zipla') {
+        playTone({ type: 'sine', freqStart: 220, freqEnd: 690, duration: 0.18, gain: 0.14 });
+        playTone({ type: 'triangle', freqStart: 340, freqEnd: 820, duration: 0.16, delay: 0.11, gain: 0.11 });
+      } else if (kind === 'dev') {
+        playTone({ type: 'sawtooth', freqStart: 110, freqEnd: 82, duration: 0.34, gain: 0.13 });
+        playTone({ type: 'triangle', freqStart: 165, freqEnd: 123, duration: 0.3, delay: 0.04, gain: 0.11 });
+      } else if (kind === 'uzay') {
+        playTone({ type: 'sine', freqStart: 280, freqEnd: 940, duration: 0.38, gain: 0.12 });
+        playTone({ type: 'triangle', freqStart: 420, freqEnd: 1260, duration: 0.32, delay: 0.06, gain: 0.08 });
+      } else if (kind === 'ters') {
+        playTone({ type: 'square', freqStart: 620, freqEnd: 290, duration: 0.11, gain: 0.08 });
+        playTone({ type: 'square', freqStart: 310, freqEnd: 670, duration: 0.12, delay: 0.1, gain: 0.08 });
+        playTone({ type: 'square', freqStart: 580, freqEnd: 260, duration: 0.11, delay: 0.21, gain: 0.07 });
+      } else if (kind === 'denge') {
+        var shieldNotes = [523.25, 659.25, 783.99, 1046.5];
+        for (var j = 0; j < shieldNotes.length; j++) {
+          playTone({ type: 'triangle', freqStart: shieldNotes[j], freqEnd: shieldNotes[j] * 1.02, duration: 0.16, delay: j * 0.06, gain: 0.12 });
+        }
       } else {
         playTone({ type: 'square', freqStart: 220, freqEnd: 110, duration: 0.18, gain: 0.1 });
       }

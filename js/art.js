@@ -1240,11 +1240,14 @@
   // ---------------------------------------------------------------------------
   // 4. SPRITE & HITBOX DEBUG RENDERERS
   // ---------------------------------------------------------------------------
-  function drawItemSprite(ctx, item, x, y, angle, mood, eyeOpts, offsetX, offsetY) {
+  function drawItemSprite(ctx, item, x, y, angle, mood, eyeOpts, offsetX, offsetY, spriteScale) {
     var img = images[item.id];
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(angle || 0);
+    if (spriteScale && spriteScale !== 1) {
+      ctx.scale(spriteScale, spriteScale);
+    }
     ctx.translate(-item.width * 0.5 + (offsetX || 0), -item.height * 0.5 + (offsetY || 0));
 
     if (img) {

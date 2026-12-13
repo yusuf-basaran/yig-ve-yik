@@ -82,9 +82,24 @@
       return rectBody;
     }
 
+    function applyBodyMaterial(body, friction, frictionStatic, restitution) {
+      if (!body) return;
+      body.friction = friction;
+      body.frictionStatic = frictionStatic;
+      body.restitution = restitution;
+      if (body.parts && body.parts.length > 1) {
+        for (var p = 0; p < body.parts.length; p++) {
+          body.parts[p].friction = friction;
+          body.parts[p].frictionStatic = frictionStatic;
+          body.parts[p].restitution = restitution;
+        }
+      }
+    }
+
     function spawnItem(item, x, y, angle, meta) {
       var m = meta || {};
       var phys = item.physics;
+      var scale = clamp(m.scale || 1, 0.55, 1.8);
       var densityMul = m.isHeavySabotage ? 1.85 : 1.0;
       var frictionMul = m.slippery ? 0.38 : 1.0;
 
@@ -115,9 +130,13 @@
         body = buildPart(hb, item, opts);
       }
 
-      // Compute center-of-mass offset so SVG aligns cleanly with compound body
+      // Compute center-of-mass offset in unscaled sprite space before Body.scale
       var spriteOffsetX = -body.position.x;
       var spriteOffsetY = -body.position.y;
+
+      if (scale !== 1) {
+        Body.scale(body, scale, scale);
+      }
 
       Body.setPosition(body, { x: x, y: y });
       if (angle) {
@@ -130,6 +149,10 @@
         body: body,
         spriteOffsetX: spriteOffsetX,
         spriteOffsetY: spriteOffsetY,
+        scale: scale,
+        baseFriction: opts.friction,
+        baseFrictionStatic: opts.frictionStatic,
+        baseRestitution: opts.restitution,
         viewerName: m.viewerName || '',
         viewerPlatform: m.viewerPlatform || '',
         isHeavySabotage: !!m.isHeavySabotage,
@@ -200,9 +223,25 @@
       var swayAmpMul = e.swayMul || 1.0;
       var swaySpdMul = e.swaySpeedMul || 1.0;
 
-      // Platform friction adjusts slightly under slippery round modifier
-      platform.friction = e.slippery ? 0.34 : 0.85;
-      platform.frictionStatic = e.slippery ? 0.42 : 1.0;
+      if (typeof e.gravity === 'number' && e.gravity > 0) {
+        engine.gravity.y = e.gravity;
+      }
+
+      // Platform material adjusts for ice, shield, slippery, and trampoline states
+      if (e.iceActive) {
+        platform.friction = 0.05;
+        platform.frictionStatic = 0.07;
+      } else if (e.shieldActive) {
+        platform.friction = 1.0;
+        platform.frictionStatic = 1.25;
+      } else if (e.slippery) {
+        platform.friction = 0.34;
+        platform.frictionStatic = 0.42;
+      } else {
+        platform.friction = 0.85;
+        platform.frictionStatic = 1.0;
+      }
+      platform.restitution = e.bouncyActive ? 0.78 : 0.08;
 
       // Compute subtle weight imbalance from resting items
       var torqueSum = 0;
@@ -239,11 +278,24 @@
       Body.setPosition(platform, { x: newX, y: newY });
       Body.setAngle(platform, newAngle);
 
-      // Apply balloon lift & wind force per step
+      // Sync dynamic materials, balloon lift & wind force per step
       var windX = e.windForce || 0;
       for (var j = 0; j < items.length; j++) {
         var entry = items[j];
         var body = entry.body;
+
+        var f = e.iceActive
+          ? 0.05
+          : e.shieldActive
+            ? Math.min(1.0, entry.baseFriction * 1.25)
+            : entry.baseFriction;
+        var fs = e.iceActive
+          ? 0.07
+          : e.shieldActive
+            ? Math.min(1.3, entry.baseFrictionStatic * 1.25)
+            : entry.baseFrictionStatic;
+        var r = e.bouncyActive ? Math.max(entry.baseRestitution, 0.72) : entry.baseRestitution;
+        applyBodyMaterial(body, f, fs, r);
 
         if (entry.item.physics.upwardForce) {
           Body.applyForce(body, body.position, {
@@ -279,6 +331,22 @@
             cb.onItemLost(chk);
           }
         }
+      }
+    }
+
+    function triggerBouncePulse(strength) {
+      var pulse = strength || 3.4;
+      var now = performance.now();
+      for (var i = 0; i < items.length; i++) {
+        var entry = items[i];
+        if (!entry.hasLanded) continue;
+        var b = entry.body;
+        Body.setVelocity(b, {
+          x: b.velocity.x * 1.04,
+          y: Math.min(b.velocity.y, 0) - pulse
+        });
+        Body.setAngularVelocity(b, b.angularVelocity + (Math.random() - 0.5) * 0.06);
+        entry.dizzyUntil = Math.max(entry.dizzyUntil || 0, now + 700);
       }
     }
 
@@ -401,6 +469,7 @@
       step: step,
       reset: reset,
       setGravity: setGravity,
+      triggerBouncePulse: triggerBouncePulse,
       getTowerStats: getTowerStats,
       drawPhysicsHitboxes: drawPhysicsHitboxes
     };

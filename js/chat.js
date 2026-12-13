@@ -59,6 +59,57 @@
     }
   }
 
+  var DEFAULT_EVENTS = [
+    { id: 'ruzgar', cmd: '!ruzgar', label: 'Rüzgâr Fırtınası', shortLabel: '!ruzgar', kind: 'sabotage', aliases: ['!firtina'] },
+    { id: 'deprem', cmd: '!deprem', label: 'Büyük Deprem', shortLabel: '!deprem', kind: 'sabotage', aliases: ['!sarsinti'] },
+    { id: 'agir', cmd: '!agir', label: 'Ağır Eşya', shortLabel: '!agir', kind: 'sabotage', aliases: [] },
+    { id: 'buz', cmd: '!buz', label: 'Buz Devri', shortLabel: '!buz', kind: 'sabotage', aliases: ['!kaygan'] },
+    { id: 'zipla', cmd: '!zipla', label: 'Trambolin', shortLabel: '!zipla', kind: 'sabotage', aliases: ['!sek'] },
+    { id: 'dev', cmd: '!dev', label: 'Dev Eşya', shortLabel: '!dev', kind: 'sabotage', aliases: ['!buyuk'] },
+    { id: 'uzay', cmd: '!uzay', label: 'Ay Yerçekimi', shortLabel: '!uzay', kind: 'sabotage', aliases: ['!yercekimi', '!hafif'] },
+    { id: 'ters', cmd: '!ters', label: 'Ters Kontrol', shortLabel: '!ters', kind: 'sabotage', aliases: ['!karistir'] },
+    { id: 'denge', cmd: '!denge', label: 'Denge Kalkanı', shortLabel: '!denge', kind: 'help', aliases: ['!kalkan', '!yardim'] }
+  ];
+  var EVENT_DEFS =
+    (CONFIG && CONFIG.chat && Array.isArray(CONFIG.chat.events) && CONFIG.chat.events) || DEFAULT_EVENTS;
+  var EVENT_ALIAS_MAP = Object.create(null);
+  (function initEventAliases() {
+    for (var i = 0; i < EVENT_DEFS.length; i++) {
+      var def = EVENT_DEFS[i];
+      if (!def || !def.id) continue;
+      EVENT_ALIAS_MAP[normalizeCommand('!' + def.id)] = def.id;
+      if (def.cmd) {
+        EVENT_ALIAS_MAP[normalizeCommand(def.cmd)] = def.id;
+      }
+      if (Array.isArray(def.aliases)) {
+        for (var j = 0; j < def.aliases.length; j++) {
+          EVENT_ALIAS_MAP[normalizeCommand(def.aliases[j])] = def.id;
+        }
+      }
+    }
+  })();
+
+  function createEmptyEventCounts() {
+    var obj = Object.create(null);
+    for (var i = 0; i < EVENT_DEFS.length; i++) {
+      if (EVENT_DEFS[i] && EVENT_DEFS[i].id) {
+        obj[EVENT_DEFS[i].id] = 0;
+      }
+    }
+    return obj;
+  }
+
+  function copyCounts(src) {
+    var out = Object.create(null);
+    for (var i = 0; i < EVENT_DEFS.length; i++) {
+      var id = EVENT_DEFS[i] && EVENT_DEFS[i].id;
+      if (id) {
+        out[id] = (src && src[id]) || 0;
+      }
+    }
+    return out;
+  }
+
   var RETIRED_KICK_KEYS = { '32cbd69e4b950bf97679': true };
 
   function getKickPusherDefaults() {
@@ -118,11 +169,24 @@
       timeLeft: CONFIG.chat.voteDurationSec
     };
 
-    var cooldowns = {
-      ruzgar: 0,
-      deprem: 0,
-      agir: 0
+    var eventPoll = {
+      phase: 'ready', // 'ready' | 'voting' | 'cooldown'
+      counts: createEmptyEventCounts(),
+      voters: Object.create(null),
+      timeLeft: 0,
+      cooldownLeft: 0,
+      lastWinner: null
     };
+
+    var cooldowns = createEmptyEventCounts();
+
+    function resetEventPoll() {
+      eventPoll.phase = 'ready';
+      eventPoll.counts = createEmptyEventCounts();
+      eventPoll.voters = Object.create(null);
+      eventPoll.timeLeft = 0;
+      eventPoll.cooldownLeft = 0;
+    }
 
     function setStatus(nextStatus, detail) {
       status = nextStatus;
@@ -768,7 +832,16 @@
         var repeat = Number(evData.repeatCount || 1) || 1;
         var totalDiamonds = diamonds * repeat;
         var giftName = String(evData.giftName || evData.name || 'Hediye');
-        var mappedCmd = totalDiamonds >= 50 ? 'deprem' : totalDiamonds >= 10 ? 'agir' : 'ruzgar';
+        var mappedCmd =
+          totalDiamonds >= 100
+            ? 'dev'
+            : totalDiamonds >= 50
+              ? 'deprem'
+              : totalDiamonds >= 30
+                ? 'buz'
+                : totalDiamonds >= 10
+                  ? 'agir'
+                  : 'ruzgar';
         triggerSabotage(mappedCmd, giftUser, giftName);
         return;
       }
@@ -788,16 +861,45 @@
     }
 
     // -----------------------------------------------------------------------
-    // 5. VOTING & SABOTAGE LOGIC
+    // 5. VOTING & MOST-VOTED EVENT LOGIC
     // -----------------------------------------------------------------------
     function triggerSabotage(cmd, username, giftName) {
       if (cooldowns[cmd] > 0) return false;
-      cooldowns[cmd] = CONFIG.chat.cooldowns[cmd] || 20;
+      cooldowns[cmd] = (CONFIG.chat.cooldowns && CONFIG.chat.cooldowns[cmd]) || 14;
       if (cb.onSabotage) {
         cb.onSabotage(cmd, '@' + String(username || 'izleyici').replace(/^@/, ''), {
           platform: platform,
           giftName: giftName || ''
         });
+      }
+      return true;
+    }
+
+    function castEventVote(eventId, username) {
+      if (!eventId || eventPoll.phase === 'cooldown') return false;
+      var cleanUser = String(username || 'izleyici').replace(/^@/, '') || 'izleyici';
+      var startedNow = false;
+      if (eventPoll.phase === 'ready') {
+        eventPoll.phase = 'voting';
+        eventPoll.timeLeft = (CONFIG.chat && CONFIG.chat.eventVoteDurationSec) || 10;
+        eventPoll.counts = createEmptyEventCounts();
+        eventPoll.voters = Object.create(null);
+        startedNow = true;
+      }
+
+      var prev = eventPoll.voters[cleanUser];
+      if (prev && eventPoll.counts[prev] > 0) {
+        eventPoll.counts[prev] -= 1;
+      }
+      eventPoll.voters[cleanUser] = eventId;
+      eventPoll.counts[eventId] = (eventPoll.counts[eventId] || 0) + 1;
+
+      var snap = getPollSnapshot();
+      if (startedNow && cb.onEventVoteStart) {
+        cb.onEventVoteStart(eventId, '@' + cleanUser, snap);
+      }
+      if (cb.onVoteUpdate) {
+        cb.onVoteUpdate(snap);
       }
       return true;
     }
@@ -825,9 +927,10 @@
         return;
       }
 
-      // Sabotage commands with independent cooldowns
-      if (token === '!ruzgar' || token === '!deprem' || token === '!agir') {
-        triggerSabotage(token.slice(1), cleanUser, '');
+      // Most-voted event commands (9 events + aliases)
+      var eventId = EVENT_ALIAS_MAP[token];
+      if (eventId) {
+        castEventVote(eventId, cleanUser);
       }
     }
 
@@ -899,10 +1002,94 @@
       startVote(activeRng);
     }
 
+    function finishEventVote() {
+      var bestCount = 0;
+      var leaders = [];
+      for (var i = 0; i < EVENT_DEFS.length; i++) {
+        var id = EVENT_DEFS[i].id;
+        var c = eventPoll.counts[id] || 0;
+        if (c > bestCount) {
+          bestCount = c;
+          leaders = [id];
+        } else if (c === bestCount && c > 0) {
+          leaders.push(id);
+        }
+      }
+
+      if (bestCount <= 0 || leaders.length === 0) {
+        resetEventPoll();
+        if (cb.onVoteUpdate) {
+          cb.onVoteUpdate(getPollSnapshot());
+        }
+        return;
+      }
+
+      var r = activeRng ? activeRng.next() : Math.random();
+      var winId = leaders[Math.floor(r * leaders.length)] || leaders[0];
+
+      var winVoters = [];
+      var voterNames = Object.keys(eventPoll.voters);
+      for (var v = 0; v < voterNames.length; v++) {
+        if (eventPoll.voters[voterNames[v]] === winId) {
+          winVoters.push(voterNames[v]);
+        }
+      }
+      var pickedViewer = '';
+      if (winVoters.length > 0) {
+        var vr = activeRng ? activeRng.next() : Math.random();
+        pickedViewer = '@' + winVoters[Math.floor(vr * winVoters.length)];
+      }
+
+      var totalVotes = voterNames.length;
+      eventPoll.lastWinner = {
+        id: winId,
+        votes: bestCount,
+        totalVotes: totalVotes,
+        viewerName: pickedViewer
+      };
+      eventPoll.phase = 'cooldown';
+      eventPoll.cooldownLeft = (CONFIG.chat && CONFIG.chat.eventCooldownSec) || 8;
+      eventPoll.timeLeft = 0;
+      eventPoll.counts = createEmptyEventCounts();
+      eventPoll.voters = Object.create(null);
+
+      if (cb.onSabotage) {
+        cb.onSabotage(winId, pickedViewer, {
+          platform: platform,
+          giftName: '',
+          votes: bestCount,
+          totalVotes: totalVotes,
+          fromEventVote: true
+        });
+      }
+      if (cb.onVoteUpdate) {
+        cb.onVoteUpdate(getPollSnapshot());
+      }
+    }
+
     function tick(dtSec) {
-      if (cooldowns.ruzgar > 0) cooldowns.ruzgar = Math.max(0, cooldowns.ruzgar - dtSec);
-      if (cooldowns.deprem > 0) cooldowns.deprem = Math.max(0, cooldowns.deprem - dtSec);
-      if (cooldowns.agir > 0) cooldowns.agir = Math.max(0, cooldowns.agir - dtSec);
+      for (var i = 0; i < EVENT_DEFS.length; i++) {
+        var eid = EVENT_DEFS[i] && EVENT_DEFS[i].id;
+        if (eid && cooldowns[eid] > 0) {
+          cooldowns[eid] = Math.max(0, cooldowns[eid] - dtSec);
+        }
+      }
+
+      if (eventPoll.phase === 'voting') {
+        eventPoll.timeLeft -= dtSec;
+        if (eventPoll.timeLeft <= 0) {
+          finishEventVote();
+        }
+      } else if (eventPoll.phase === 'cooldown') {
+        eventPoll.cooldownLeft -= dtSec;
+        if (eventPoll.cooldownLeft <= 0) {
+          eventPoll.phase = 'ready';
+          eventPoll.cooldownLeft = 0;
+          if (cb.onVoteUpdate) {
+            cb.onVoteUpdate(getPollSnapshot());
+          }
+        }
+      }
 
       if (!pollState.active) return;
       pollState.timeLeft -= dtSec;
@@ -913,6 +1100,21 @@
 
     function getPollSnapshot() {
       var total = pollState.counts[0] + pollState.counts[1] + pollState.counts[2];
+      var eventTotalVotes = 0;
+      var maxVotes = 0;
+      var leaderId = '';
+      var cdSnapshot = Object.create(null);
+      for (var i = 0; i < EVENT_DEFS.length; i++) {
+        var eid = EVENT_DEFS[i].id;
+        var ec = eventPoll.counts[eid] || 0;
+        eventTotalVotes += ec;
+        if (ec > maxVotes) {
+          maxVotes = ec;
+          leaderId = eid;
+        }
+        cdSnapshot[eid] = Math.ceil(cooldowns[eid] || 0);
+      }
+
       return {
         active: pollState.active,
         platform: platform,
@@ -921,10 +1123,18 @@
         totalVotes: total,
         timeLeft: Math.max(0, pollState.timeLeft),
         duration: CONFIG.chat.voteDurationSec,
-        cooldowns: {
-          ruzgar: Math.ceil(cooldowns.ruzgar),
-          deprem: Math.ceil(cooldowns.deprem),
-          agir: Math.ceil(cooldowns.agir)
+        cooldowns: cdSnapshot,
+        eventPoll: {
+          phase: eventPoll.phase,
+          duration: (CONFIG.chat && CONFIG.chat.eventVoteDurationSec) || 10,
+          cooldownDuration: (CONFIG.chat && CONFIG.chat.eventCooldownSec) || 8,
+          timeLeft: Math.max(0, eventPoll.timeLeft),
+          cooldownLeft: Math.max(0, eventPoll.cooldownLeft),
+          counts: copyCounts(eventPoll.counts),
+          totalVotes: eventTotalVotes,
+          leaderId: maxVotes > 0 ? leaderId : '',
+          leaderVotes: maxVotes,
+          lastWinner: eventPoll.lastWinner
         }
       };
     }
@@ -973,6 +1183,8 @@
       healedKickKeyInSession = false;
       fatalSocketRejection = false;
       subscribedOnSocket = false;
+      resetEventPoll();
+      eventPoll.lastWinner = null;
 
       startVote(activeRng);
       openTransport(connectionEpoch);
@@ -991,6 +1203,8 @@
       fatalSocketRejection = false;
       subscribedOnSocket = false;
       pollState.active = false;
+      resetEventPoll();
+      eventPoll.lastWinner = null;
       clearTimers();
       closeSocketOnly();
       setStatus('idle', '');
@@ -1001,6 +1215,7 @@
       disconnect: disconnect,
       tick: tick,
       startVote: startVote,
+      resetEventVote: resetEventPoll,
       simulateMessage: processMessage,
       simulateBridgePayload: handleRawMessage,
       handleRawMessage: handleRawMessage,
