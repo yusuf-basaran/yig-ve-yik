@@ -204,6 +204,7 @@
             <div class="chat-join-box">
               <img id="menu-chat-icon" alt="Canlı Sohbet" />
               <input id="twitch-channel-input" class="comic-input" type="text" placeholder="Twitch kanal adı (ör: elraenn)" maxlength="48" autocomplete="off" />
+              <button type="button" id="btn-menu-clear-chat" class="comic-btn clear-chat-btn" title="Seçili platformun kayıtlı kanal ve köprü bilgilerini temizle">Temizle</button>
               <button type="button" id="btn-play-chat" class="comic-btn active">Chat Modu Başlat</button>
             </div>
             <div id="menu-bridge-row" class="bridge-input-row hidden">
@@ -296,7 +297,8 @@
             <input id="set-bridge" class="comic-input bridge-input" type="text" placeholder="Köprü WebSocket (TikFinity / Social Stream Ninja)" maxlength="180" autocomplete="off" />
           </div>
           <div class="chat-join-box">
-            <input id="set-channel" class="comic-input" type="text" placeholder="Kanal adı veya ID" maxlength="48" />
+            <input id="set-channel" class="comic-input" type="text" placeholder="Kanal adı veya ID" maxlength="48" autocomplete="off" />
+            <button type="button" id="btn-set-clear-chat" class="comic-btn clear-chat-btn" title="Seçili platformun kayıtlı kanal ve köprü bilgilerini temizle">Temizle</button>
             <button type="button" id="btn-set-connect" class="comic-btn accent-green">Bağlan</button>
             <button type="button" id="btn-set-disconnect" class="comic-btn">Kes</button>
           </div>

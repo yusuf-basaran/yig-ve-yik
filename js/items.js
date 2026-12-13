@@ -667,6 +667,17 @@
       }
       return false;
     },
+    remove: function (key) {
+      try {
+        if (global.localStorage) {
+          global.localStorage.removeItem(STORAGE_PREFIX + key);
+          return true;
+        }
+      } catch (err) {
+        return false;
+      }
+      return false;
+    },
     getJSON: function (key, fallback) {
       try {
         var raw = this.get(key, null);

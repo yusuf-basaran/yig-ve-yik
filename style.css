@@ -1681,6 +1681,26 @@ body.obs-mode .vote-panel {
   font-size: 0.8rem;
 }
 
+.clear-chat-btn {
+  background: var(--c-cream);
+  color: var(--c-pink-dark);
+  padding: 8px 11px;
+  font-size: 0.82rem;
+  white-space: nowrap;
+}
+
+.clear-chat-btn:hover:not(:disabled) {
+  background: var(--c-pink-light);
+  color: var(--c-ink);
+}
+
+.clear-chat-btn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+  box-shadow: 1px 1px 0 var(--c-ink);
+  transform: none;
+}
+
 .chat-platform-hint {
   font-size: 0.72rem;
   font-weight: 800;
@@ -1946,6 +1966,10 @@ body.touch-active .creator-watermark {
   .comic-input.bridge-input {
     padding: 4px 8px;
     font-size: 0.72rem;
+  }
+  .clear-chat-btn {
+    padding: 5px 8px;
+    font-size: 0.74rem;
   }
   .chat-platform-hint {
     font-size: 0.66rem;

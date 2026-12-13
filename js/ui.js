@@ -20,7 +20,7 @@
     kick: {
       label: 'Kick',
       iconKey: 'icon_platform_kick',
-      placeholder: 'Kick kanal adı veya Chatroom ID (ör: 123456)',
+      placeholder: 'Kick kanal adı / ID',
       bridgePlaceholder: 'İsteğe bağlı WS köprüsü (CORS engeli çıkarsa)',
       hint: 'Kick: Kanal adını veya doğrudan Chatroom ID gir. Tarayıcı CORS engellerse Chatroom ID ya da WS köprüsü kullan.',
       showBridge: true
@@ -141,6 +141,7 @@
       menuGuideIcon: $('menu-guide-icon'),
       btnMenuObsGuide: $('btn-menu-obs-guide'),
       menuObsGuideIcon: $('menu-obs-guide-icon'),
+      btnMenuClearChat: $('btn-menu-clear-chat'),
       btnPlayChat: $('btn-play-chat'),
       btnMenuSettings: $('btn-menu-settings'),
       btnMenuFullscreen: $('btn-menu-fullscreen'),
@@ -164,6 +165,7 @@
       setBridgeRow: $('set-bridge-row'),
       setBridge: $('set-bridge'),
       setChannel: $('set-channel'),
+      btnSetClearChat: $('btn-set-clear-chat'),
       btnSetConnect: $('btn-set-connect'),
       btnSetDisconnect: $('btn-set-disconnect'),
       btnSettingsClose: $('btn-settings-close'),
@@ -837,6 +839,33 @@
       updateObsPreviewUrl();
     }
 
+    function updateClearButtonsState() {
+      var meta = PLATFORM_META[selectedPlatform] || PLATFORM_META.twitch;
+      var hasCh = Boolean(
+        (els.twitchInput && els.twitchInput.value.trim()) ||
+        (els.setChannel && els.setChannel.value.trim())
+      );
+      var hasBr = Boolean(
+        meta.showBridge &&
+        ((els.chatBridgeInput && els.chatBridgeInput.value.trim()) ||
+          (els.setBridge && els.setBridge.value.trim()))
+      );
+      var hasVal = hasCh || hasBr;
+      if (els.btnMenuClearChat) els.btnMenuClearChat.disabled = !hasVal;
+      if (els.btnSetClearChat) els.btnSetClearChat.disabled = !hasVal;
+    }
+
+    function setChatInputs(channelVal, bridgeVal) {
+      var ch = String(channelVal || '');
+      var br = selectedPlatform === 'twitch' ? '' : String(bridgeVal || '');
+      if (els.twitchInput) els.twitchInput.value = ch;
+      if (els.setChannel) els.setChannel.value = ch;
+      if (els.chatBridgeInput) els.chatBridgeInput.value = br;
+      if (els.setBridge) els.setBridge.value = br;
+      updateClearButtonsState();
+      updateObsPreviewUrl();
+    }
+
     function setSelectedPlatform(platform) {
       selectedPlatform = normalizePlatform(platform);
       var meta = PLATFORM_META[selectedPlatform] || PLATFORM_META.twitch;
@@ -884,6 +913,7 @@
       if (els.setBridge) {
         els.setBridge.placeholder = meta.bridgePlaceholder;
       }
+      updateClearButtonsState();
       updateObsPreviewUrl();
     }
 
@@ -895,14 +925,10 @@
       if (els.setTouch) els.setTouch.value = cfg.touchMode || 'auto';
       setSelectedDifficulty(cfg.difficulty || 'medium');
       setSelectedPlatform(cfg.platform || 'twitch');
-      if (els.setChannel && cfg.channel !== undefined) els.setChannel.value = cfg.channel;
-      if (els.twitchInput && cfg.channel !== undefined && !els.twitchInput.value) {
-        els.twitchInput.value = cfg.channel;
-      }
-      if (els.setBridge && cfg.bridgeUrl !== undefined) els.setBridge.value = cfg.bridgeUrl;
-      if (els.chatBridgeInput && cfg.bridgeUrl !== undefined && !els.chatBridgeInput.value) {
-        els.chatBridgeInput.value = cfg.bridgeUrl;
-      }
+      setChatInputs(
+        cfg.channel !== undefined ? cfg.channel : '',
+        cfg.bridgeUrl !== undefined ? cfg.bridgeUrl : ''
+      );
       document.body.classList.toggle('streamer-mode', !!cfg.streamerMode);
       updateObsPreviewUrl();
     }
@@ -979,12 +1005,19 @@
         })(platButtons[pi]);
       }
 
+      if (els.btnMenuClearChat) {
+        els.btnMenuClearChat.addEventListener('click', function () {
+          if (h.onClearChatInputs) h.onClearChatInputs(selectedPlatform);
+        });
+      }
       if (els.btnPlayChat) {
         els.btnPlayChat.addEventListener('click', triggerMenuChatStart);
       }
       if (els.twitchInput) {
         els.twitchInput.addEventListener('input', function () {
           if (els.setChannel) els.setChannel.value = els.twitchInput.value;
+          if (h.onSettingChange) h.onSettingChange('channel', els.twitchInput.value);
+          updateClearButtonsState();
           updateObsPreviewUrl();
         });
         els.twitchInput.addEventListener('keydown', function (ev) {
@@ -997,6 +1030,8 @@
       if (els.chatBridgeInput) {
         els.chatBridgeInput.addEventListener('input', function () {
           if (els.setBridge) els.setBridge.value = els.chatBridgeInput.value;
+          if (h.onSettingChange) h.onSettingChange('bridgeUrl', els.chatBridgeInput.value);
+          updateClearButtonsState();
           updateObsPreviewUrl();
         });
         els.chatBridgeInput.addEventListener('keydown', function (ev) {
@@ -1123,12 +1158,15 @@
         els.btnGuideFillTiktok.addEventListener('click', function () {
           var defaultBridge = 'ws://localhost:21213';
           setSelectedPlatform('tiktok');
+          if (h.onSettingChange) {
+            h.onSettingChange('platform', 'tiktok');
+          }
           if (els.chatBridgeInput) els.chatBridgeInput.value = defaultBridge;
           if (els.setBridge) els.setBridge.value = defaultBridge;
           if (h.onSettingChange) {
-            h.onSettingChange('platform', 'tiktok');
             h.onSettingChange('bridgeUrl', defaultBridge);
           }
+          updateClearButtonsState();
           updateObsPreviewUrl();
           showToast('TikFinity köprü adresi dolduruldu!', 'win');
         });
@@ -1270,6 +1308,8 @@
       if (els.setBridge) {
         els.setBridge.addEventListener('input', function () {
           if (els.chatBridgeInput) els.chatBridgeInput.value = els.setBridge.value;
+          if (h.onSettingChange) h.onSettingChange('bridgeUrl', els.setBridge.value);
+          updateClearButtonsState();
           updateObsPreviewUrl();
         });
         els.setBridge.addEventListener('keydown', function (ev) {
@@ -1282,6 +1322,8 @@
       if (els.setChannel) {
         els.setChannel.addEventListener('input', function () {
           if (els.twitchInput) els.twitchInput.value = els.setChannel.value;
+          if (h.onSettingChange) h.onSettingChange('channel', els.setChannel.value);
+          updateClearButtonsState();
           updateObsPreviewUrl();
         });
         els.setChannel.addEventListener('keydown', function (ev) {
@@ -1289,6 +1331,11 @@
             ev.preventDefault();
             triggerSettingsConnect();
           }
+        });
+      }
+      if (els.btnSetClearChat) {
+        els.btnSetClearChat.addEventListener('click', function () {
+          if (h.onClearChatInputs) h.onClearChatInputs(selectedPlatform);
         });
       }
       if (els.btnSetConnect) {
@@ -1344,6 +1391,7 @@
       },
       setSelectedDifficulty: setSelectedDifficulty,
       setSelectedPlatform: setSelectedPlatform,
+      setChatInputs: setChatInputs,
       updateLives: updateLives,
       updateSoundIcon: updateSoundIcon,
       updateHud: updateHud,

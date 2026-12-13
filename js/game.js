@@ -51,6 +51,72 @@
       (global.navigator && global.navigator.maxTouchPoints > 0) ||
       (global.matchMedia && global.matchMedia('(pointer: coarse)').matches);
 
+    var CHAT_PLATFORMS = ['twitch', 'kick', 'tiktok'];
+
+    function chatChannelKey(plat) {
+      return 'chat_' + YigYik.Chat.sanitizePlatform(plat) + '_channel';
+    }
+
+    function chatBridgeKey(plat) {
+      return 'chat_' + YigYik.Chat.sanitizePlatform(plat) + '_bridgeUrl';
+    }
+
+    function sanitizeChannelOrBridge(raw, plat) {
+      var trimmed = String(raw || '').trim();
+      if (!trimmed) return '';
+      return (
+        YigYik.Chat.sanitizeBridgeUrl(trimmed) ||
+        YigYik.Chat.sanitizeChannel(trimmed, plat)
+      );
+    }
+
+    function migrateLegacyChatStorage(defaultPlat) {
+      if (Storage.get('chatProfilesMigrated', '') === '1') return;
+      var oldCh = String(Storage.get('channel', '') || '').trim();
+      var oldBr = String(Storage.get('bridgeUrl', '') || '').trim();
+      var p = YigYik.Chat.sanitizePlatform(defaultPlat);
+
+      if (oldCh) {
+        var cleanOldCh = sanitizeChannelOrBridge(oldCh, p);
+        if (cleanOldCh && !Storage.get(chatChannelKey(p), '')) {
+          Storage.set(chatChannelKey(p), cleanOldCh);
+        }
+      }
+      if (oldBr) {
+        var cleanOldBr = YigYik.Chat.sanitizeBridgeUrl(oldBr);
+        if (cleanOldBr) {
+          if (/:21213\b/.test(cleanOldBr)) {
+            if (!Storage.get(chatBridgeKey('tiktok'), '')) {
+              Storage.set(chatBridgeKey('tiktok'), cleanOldBr);
+            }
+          } else if (p === 'kick' || p === 'tiktok') {
+            if (!Storage.get(chatBridgeKey(p), '')) {
+              Storage.set(chatBridgeKey(p), cleanOldBr);
+            }
+          }
+        }
+      }
+      Storage.remove('channel');
+      Storage.remove('bridgeUrl');
+      Storage.set('chatProfilesMigrated', '1');
+    }
+
+    function loadChatProfiles(defaultPlat) {
+      migrateLegacyChatStorage(defaultPlat);
+      var out = {};
+      for (var i = 0; i < CHAT_PLATFORMS.length; i++) {
+        var p = CHAT_PLATFORMS[i];
+        var ch = sanitizeChannelOrBridge(Storage.get(chatChannelKey(p), ''), p);
+        var br = p === 'twitch' ? '' : YigYik.Chat.sanitizeBridgeUrl(Storage.get(chatBridgeKey(p), ''));
+        out[p] = { channel: ch, bridgeUrl: br };
+      }
+      return out;
+    }
+
+    var chatProfiles = loadChatProfiles(storedPlatform);
+    var hasUrlChatOverride = !!(urlChannel || urlBridge);
+    var activeProfile = chatProfiles[resolvedPlatform] || { channel: '', bridgeUrl: '' };
+
     var settings = {
       sound: Audio.isEnabled(),
       streamerMode: isObsMode || Storage.get('streamerMode', '0') === '1',
@@ -59,13 +125,43 @@
       touchMode: Storage.get('touchMode', 'auto'),
       difficulty: resolvedDiff,
       platform: resolvedPlatform,
-      channel:
-        urlChannel ||
-        (inheritStored ? YigYik.Chat.sanitizeChannel(Storage.get('channel', ''), resolvedPlatform) : ''),
+      chatProfiles: chatProfiles,
+      channel: hasUrlChatOverride ? urlChannel : activeProfile.channel,
       bridgeUrl:
-        urlBridge ||
-        (inheritStored ? YigYik.Chat.sanitizeBridgeUrl(Storage.get('bridgeUrl', '')) : '')
+        resolvedPlatform === 'twitch'
+          ? ''
+          : hasUrlChatOverride
+            ? urlBridge
+            : activeProfile.bridgeUrl
     };
+
+    function savePlatformProfile(plat, channelVal, bridgeVal) {
+      var p = YigYik.Chat.sanitizePlatform(plat);
+      var ch = sanitizeChannelOrBridge(channelVal, p);
+      var br = p === 'twitch' ? '' : YigYik.Chat.sanitizeBridgeUrl(bridgeVal || '');
+      settings.chatProfiles[p] = { channel: ch, bridgeUrl: br };
+      if (ch) Storage.set(chatChannelKey(p), ch);
+      else Storage.remove(chatChannelKey(p));
+      if (p !== 'twitch' && br) Storage.set(chatBridgeKey(p), br);
+      else Storage.remove(chatBridgeKey(p));
+      if (p === settings.platform) {
+        settings.channel = ch;
+        settings.bridgeUrl = br;
+      }
+    }
+
+    function clearPlatformProfile(plat) {
+      var p = YigYik.Chat.sanitizePlatform(plat);
+      settings.chatProfiles[p] = { channel: '', bridgeUrl: '' };
+      Storage.remove(chatChannelKey(p));
+      Storage.remove(chatBridgeKey(p));
+      Storage.remove('channel');
+      Storage.remove('bridgeUrl');
+      if (p === settings.platform) {
+        settings.channel = '';
+        settings.bridgeUrl = '';
+      }
+    }
 
     var activeDiff = YigYik.getDifficultyConfig(settings.difficulty);
     var gameState = 'menu'; // 'menu' | 'playing' | 'paused' | 'roundWin' | 'gameOver'
@@ -428,14 +524,13 @@
           opts.bridgeUrl !== undefined ? opts.bridgeUrl : settings.bridgeUrl;
         var bridge = YigYik.Chat.sanitizeBridgeUrl(explicitBridge) || directWs;
         if (clean || ((plat === 'kick' || plat === 'tiktok') && bridge)) {
+          var savedBridge = plat === 'twitch' ? '' : bridge;
           settings.platform = plat;
-          settings.channel = clean;
-          settings.bridgeUrl = bridge;
           Storage.set('platform', plat);
-          Storage.set('channel', clean);
-          Storage.set('bridgeUrl', bridge);
+          savePlatformProfile(plat, clean, savedBridge);
           ui.setSelectedPlatform(plat);
-          chat.connect({ platform: plat, channel: clean, bridgeUrl: bridge }, activeRng);
+          ui.setChatInputs(clean, savedBridge);
+          chat.connect({ platform: plat, channel: clean, bridgeUrl: savedBridge }, activeRng);
           var platName = plat === 'kick' ? 'Kick' : plat === 'tiktok' ? 'TikTok' : 'Twitch';
           ui.showToast(platName + ' (' + (clean || 'Köprü') + ') sohbetine bağlanılıyor...', 'info');
         }
@@ -1524,11 +1619,32 @@
             var platVal = YigYik.Chat.sanitizePlatform(val);
             settings.platform = platVal;
             Storage.set('platform', platVal);
+            var prof = (settings.chatProfiles && settings.chatProfiles[platVal]) || { channel: '', bridgeUrl: '' };
+            settings.channel = prof.channel;
+            settings.bridgeUrl = platVal === 'twitch' ? '' : prof.bridgeUrl;
+            if (ui && ui.setChatInputs) {
+              ui.setChatInputs(settings.channel, settings.bridgeUrl);
+            }
+          } else if (key === 'channel') {
+            savePlatformProfile(settings.platform, val, settings.bridgeUrl);
           } else if (key === 'bridgeUrl') {
-            var bridgeVal = YigYik.Chat.sanitizeBridgeUrl(val);
-            settings.bridgeUrl = bridgeVal;
-            Storage.set('bridgeUrl', bridgeVal);
+            if (settings.platform === 'twitch') {
+              savePlatformProfile('twitch', settings.channel, '');
+            } else if (!String(val || '').trim()) {
+              savePlatformProfile(settings.platform, settings.channel, '');
+            } else if (YigYik.Chat.sanitizeBridgeUrl(val)) {
+              savePlatformProfile(settings.platform, settings.channel, val);
+            }
           }
+        },
+        onClearChatInputs: function (plat) {
+          var targetPlat = YigYik.Chat.sanitizePlatform(plat || settings.platform);
+          clearPlatformProfile(targetPlat);
+          if (ui && ui.setChatInputs && targetPlat === settings.platform) {
+            ui.setChatInputs('', '');
+          }
+          var platLabel = targetPlat === 'kick' ? 'Kick' : targetPlat === 'tiktok' ? 'TikTok' : 'Twitch';
+          ui.showToast(platLabel + ' kayıtlı sohbet bilgileri temizlendi', 'info');
         },
         onConnectChat: function (payload) {
           var isObj = payload && typeof payload === 'object';
@@ -1543,16 +1659,15 @@
             ui.showToast('Lütfen geçerli bir kanal adı veya köprü girin', 'danger');
             return;
           }
+          var savedBridge = plat === 'twitch' ? '' : bridge;
           settings.platform = plat;
-          settings.channel = clean;
-          settings.bridgeUrl = bridge;
           Storage.set('platform', plat);
-          Storage.set('channel', clean);
-          Storage.set('bridgeUrl', bridge);
+          savePlatformProfile(plat, clean, savedBridge);
           ui.setSelectedPlatform(plat);
+          ui.setChatInputs(clean, savedBridge);
           playMode = 'chat';
           chat.connect(
-            { platform: plat, channel: clean, bridgeUrl: bridge },
+            { platform: plat, channel: clean, bridgeUrl: savedBridge },
             activeRng || RNG.create(todaySeed)
           );
           syncHudDisplay();
